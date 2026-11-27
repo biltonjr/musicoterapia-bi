@@ -54,10 +54,6 @@ Trujillo - Perú
 
 [**V. APLICACIÓN (VISUALIZACIÓN)**](#v-aplicación-visualización)
 
-[5.1. Reportes para la gestión del centro](#51-reportes-para-la-gestión-del-centro)
-
-[5.2. Modelos de reportes para la hoja de gestión](#52-modelos-de-reportes-para-la-hoja-de-gestión)
-
 [**VI. RESULTADOS Y DISCUSIÓN**](#vi-resultados-y-discusión)
 
 [**VIII. REFERENCIAS**](#viii-referencias)
@@ -584,125 +580,6 @@ Hay un análisis dimensional por cada grupo de medidas con las mismas dimensione
 *Pendiente de redacción.* El datamart se construirá en una base de datos separada del OLTP, a partir de las dimensiones y los análisis dimensionales de la sección III (3.5 a 3.7).
 
 # V. APLICACIÓN (VISUALIZACIÓN)
-
-Esta sección define los reportes que presentan los indicadores de la hoja de gestión (3.3) y los modelos de reporte con datos simulados. Las fichas FR01 a FR08 corresponden a los anexos 1 a 8 (sección IX).
-
-## 5.1. Reportes para la gestión del centro
-
-Cuadro de reportes e indicadores
-
-| **Reporte**                     | **Contenido y presentación**                                                                                                                 | **Filtros principales**                                                         |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| RP01. Respuesta por sesión      | K1 y K6. Tasa positiva, latencia y porcentaje sin respuesta, con sus denominadores. Mostrar el efecto durante el resto del día por separado. | Paciente, tiempo, música, intervención y cuidador.                              |
-| RP02. Evolución de evaluaciones | K2, K3 y K5. Tendencias, cambios, respondedores CMAI, cruces CSDD y cantidad de pacientes evaluados o con par válido.                        | Paciente y tiempo. Música, intervención y cuidador según la matriz de cada KPI. |
-| RP03. Seguimiento de adherencia | K4. Adherencia, total de pacientes en intervención, sesiones y minutos por semana.                                                           | Paciente, tiempo, intervención y cuidador.                                      |
-| RP04. Agitación por turno       | K7. Episodios, turnos válidos, tasa por paciente y diferencia entre trimestres comparables.                                                  | Paciente, tiempo, turno, música, intervención y cuidador.                              |
-
-## 5.2. Modelos de reportes para la hoja de gestión
-
-Los reportes presentan los indicadores calculados a partir de las fichas de recolección. Los ejemplos utilizan datos simulados y periodos ilustrativos para mostrar el cálculo y la presentación de los resultados.
-
-| **Reporte**                      | **Origen de los datos**                           | **Indicadores**                                    |
-| -------------------------------- | ------------------------------------------------- | -------------------------------------------------- |
-| RP01 · Respuesta por sesión      | FR02 · Música utilizada y FR03 · Diario de sesión | K1 · Respuesta positiva y K6 · Tiempo de respuesta |
-| RP02 · Evolución de evaluaciones | FR05 · CMAI, FR06 · Cornell y FR07 · MMSE         | K2 · CMAI, K3 · CSDD y K5 · MMSE                   |
-| RP03 · Seguimiento de adherencia | FR03 · Diario y FR04 · Control semanal            | K4 · Adherencia                                    |
-| RP04 · Agitación por turno       | FR08 · Episodios por turno                        | K7 · Reducción de episodios                        |
-
-Las tablas identifican el periodo, los filtros y la cantidad de registros válidos. El código de paciente permite relacionar las fuentes y mantener la identificación seudonimizada.
-
-### **RP01 Respuesta por sesión**
-
-**Ejemplo con datos simulados | Julio de 2024**
-
-Origen de los datos: FR02 y FR03. Filtros disponibles: paciente, fecha, música, actividad y cuidador.
-
-| **Indicador**                     | **Cálculo del ejemplo**                                               | **Resultado** |
-| --------------------------------- | --------------------------------------------------------------------- | ------------- |
-| K1 · Tasa de respuesta positiva   | 32 sesiones con experiencia positiva ÷ 40 con experiencia registrada  | 80,0 %        |
-| K6 · Tiempo promedio de respuesta | 36 minutos acumulados ÷ 12 sesiones con latencia válida               | 3,0 min       |
-| Sesiones sin respuesta            | 8 sesiones con ausencia confirmada ÷ 20 sesiones musicales observadas | 40,0 %        |
-
-Las 40 sesiones con experiencia registrada son sesiones con música: en el OLTP toda sesión tiene música. La latencia se calcula en la parte de sesiones musicales observadas con respuesta válida. El efecto durante el resto del día se registra aparte.
-
-| **Estado durante la sesión** | **Registros válidos** |
-| ---------------------------- | --------------------- |
-| Positiva                     | 32                    |
-| Neutra                       | 6                     |
-| Negativa                     | 2                     |
-| Total                        | 40                    |
-
-Antecedente de los campos del diario: Baker et al. (2019) [2].
-
-### **RP02 Evolución de evaluaciones**
-
-**Ejemplo con datos simulados | Corte de septiembre de 2024**
-
-Origen de los datos: FR05, FR06 y FR07. Filtros disponibles: paciente, fechas y otros filtros disponibles por indicador.
-
-| **Indicador**                | **Registros del ejemplo**      | **Operación**                              | **Resultado** |
-| ---------------------------- | ------------------------------ | ------------------------------------------ | ------------- |
-| K2 · Reducción promedio CMAI | 5 pacientes con par válido     | 58,0 inicial − 51,0 seguimiento            | 7,0 puntos    |
-| K3 · Reducción promedio CSDD | 5 pacientes con par válido     | 13,0 inicial − 10,0 seguimiento            | 3,0 puntos    |
-| K5 · Puntaje promedio MMSE   | 5 pacientes con puntaje válido | 108 puntos de las últimas evaluaciones ÷ 5 | 21,6 puntos   |
-
-Los promedios inicial y de seguimiento de CMAI y CSDD se calculan con los mismos pacientes en cada indicador. Los conteos de respondedores CMAI y de cruces del corte CSDD requieren los pares individuales.
-
-Antecedente de presentación de resultados de agitación: McCreedy et al. (2022) [10].
-
-La captura siguiente reproduce un fragmento publicado de HOMESIDE. Los valores del cuadro anterior corresponden al ejemplo simulado del proyecto.
-
-![](images/image6.jpg)
-
-Baker et al. (2023), tabla 2. Fragmento publicado de MMSE al inicio y a los 90 días.
-
-### **RP03 Seguimiento de adherencia**
-
-**Ejemplo con datos simulados | Semana 30 de 2024**
-
-Origen de los datos: FR03 y FR04. Filtros disponibles: paciente, semana, actividad y responsable de las sesiones.
-
-| **Estado de los pacientes en intervención** | **Cantidad** |
-| ------------------------------------------- | ------------ |
-| Cumple la dosis semanal                     | 15           |
-| No cumple la dosis semanal                  | 5            |
-| Total en intervención                       | 20           |
-
-**K4 · Adherencia semanal**
-
-15 pacientes que cumplen ÷ 20 pacientes en intervención = 75,0 %.
-
-Para clasificar el cumplimiento, FR04 consolida por paciente las sesiones realizadas y los minutos de esa semana. El criterio de este proyecto es más de dos sesiones y al menos 30 minutos acumulados. Un paciente está en intervención en la semana si esa semana queda entre su primera y su última sesión registradas; una semana sin sesiones cuenta como «no cumple».
-
-Antecedente publicado de reporte de adherencia: Baker et al. (2023) [4].
-
-El artículo de resultados empleó una definición distinta para el ensayo completo. Su porcentaje corresponde a esa definición.
-
-![](images/image7.jpg)
-
-Baker et al. (2023), sección Results. Fragmento de los porcentajes publicados de adherencia.
-
-### **RP04 Agitación por turno**
-
-**Ejemplo con datos simulados | Primer y tercer trimestre de 2024**
-
-Origen de los datos: FR08. Filtros disponibles: paciente, trimestre, tipo de turno y responsable.
-
-| **Paciente** | **Turnos válidos<br>inicial** | **Episodios<br>inicial** | **Turnos válidos<br>reciente** | **Episodios<br>reciente** | **Diferencia de tasas** |
-| ------------ | ----------------------------- | ------------------------ | ------------------------------ | ------------------------- | ----------------------- |
-| P001         | 10                            | 30                       | 10                             | 22                        | 0,8                     |
-| P002         | 10                            | 26                       | 10                             | 20                        | 0,6                     |
-
-**K7 · Reducción promedio de episodios por turno**
-
-Promedio de la diferencia por paciente = (0,8 + 0,6) ÷ 2 = 0,7 episodios por turno.
-
-Dividir los episodios por los turnos válidos en cada trimestre. Restar la tasa reciente de la inicial para cada paciente con dos trimestres comparables. Un turno sin observación no entra en el denominador. Si se observó el turno y no hubo episodios, se registra cero.
-
-Antecedente de observación de la agitación: Mor (2021) [11].
-
-El conteo por turno y la comparación trimestral se definieron para el proyecto.
-
 
 # VI. RESULTADOS Y DISCUSIÓN
 
