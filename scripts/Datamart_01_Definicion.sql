@@ -2,17 +2,21 @@
    DATAMART_MUSICOTERAPIA_ALZHEIMER · 01 · Definición de tablas
    ----------------------------------------------------------------------------
    Crea la base del datamart (o la vuelve a definir si ya existe) con las
-   dimensiones, los hechos y las tablas puente de los cinco análisis
-   dimensionales de la hoja maestra (sección 3.7).
+   dimensiones y los hechos de los cinco análisis dimensionales de la hoja
+   maestra (sección 3.7).
 
    Convenciones
    · Dimensiones: prefijo Dim. Clave autogenerada INT con prefijo Key (KeyTiempo).
      Cada dimensión guarda el id de su tabla de origen en el OLTP; DimTiempo usa
      idTiempo (DATE).
    · Hechos: prefijo Hecho, uno por análisis dimensional, con clave primaria
-     concatenada de las claves de sus dimensiones. Las medidas son columnas del hecho.
-   · Puentes: prefijo Puente. Reparten con un peso (suma 1 por hecho) las
-     dimensiones que se vinculan por reglas y no por clave (sección 3.6.2).
+     concatenada de las claves de todas sus dimensiones. Las medidas son columnas
+     del hecho.
+   · Las dimensiones que se vinculan por reglas y no por clave (sección 3.6.2) se
+     resuelven en el grano del hecho: cada evaluación o turno se reparte entre las
+     combinaciones de dimensiones de las sesiones vinculadas, y sus medidas se
+     multiplican por el peso de la combinación (suma 1 por evaluación o turno).
+     No hay tablas puente.
    · Nombres en CamelCase.
 
    ATENCIÓN: este script BORRA y vuelve a crear las tablas del datamart. Después
@@ -29,7 +33,8 @@ GO
 USE [Datamart_Musicoterapia_Alzheimer];
 GO
 
-/* ---------- Se eliminan las tablas (primero puentes y hechos, luego dimensiones) ---------- */
+/* ---------- Se eliminan las tablas (primero hechos, luego dimensiones) ---------- */
+-- Las seis primeras ya no existen en el modelo (versión con puentes); se eliminan por si la base las conserva.
 DROP TABLE IF EXISTS dbo.PuenteAgitacionPorTurnoIntervencion;
 DROP TABLE IF EXISTS dbo.PuenteAgitacionPorTurnoMusica;
 DROP TABLE IF EXISTS dbo.PuenteEvaluacionCognitivaIntervencion;
@@ -179,115 +184,88 @@ CREATE TABLE dbo.HechoAdherencia (
     CONSTRAINT FK_HechoAdherencia_Cuidador     FOREIGN KEY (KeyCuidador)     REFERENCES dbo.DimCuidador (KeyCuidador)
 );
 
--- Análisis 3 · Evaluación CMAI y CSDD. Grano: una evaluación de intervención de un paciente (trae el CMAI y el CSDD).
--- Música, intervención y cuidador se vinculan con las tablas puente (peso).
--- Las medidas del par (basal y último seguimiento) van solo en la fila del último seguimiento válido.
+-- Análisis 3 · Evaluación CMAI y CSDD. Grano: una evaluación de intervención de un paciente repartida entre
+-- las unidades de exposición de sus sesiones entre la evaluación basal y la evaluada (sección 3.6.2):
+-- cada pista que sonó en una participación es una unidad; una participación sin música es una unidad con
+-- la música «Sin exposición documentada». Sin sesiones en el periodo hay una sola fila con los miembros
+-- especiales. Todas las medidas vienen multiplicadas por el peso de la combinación (1 ÷ unidades del periodo,
+-- sumado por combinación): al sumar las filas de una evaluación se recupera la evaluación sin repartir.
+-- Las medidas del par (basal y último seguimiento) van solo en las filas del último seguimiento válido.
 CREATE TABLE dbo.HechoEvaluacionCmaiCsdd (
-    KeyPaciente  INT NOT NULL,
-    KeyTiempo    INT NOT NULL,
-    PuntajeCmai                   DECIMAL(9,2) NULL,      -- M11 (29 a 203)
-    PuntajeCsdd                   DECIMAL(9,2) NULL,      -- M12 (0 a 38)
-    ParesValidosCmai              INT NOT NULL,
-    CmaiBasalPar                  DECIMAL(9,2) NOT NULL,
-    CmaiSeguimientoPar            DECIMAL(9,2) NOT NULL,
-    ReduccionCmai                 DECIMAL(9,2) NOT NULL,  -- basal − seguimiento
-    RespondedoresCmai             INT NOT NULL,           -- reducción de 6 o más puntos
-    ParesValidosCsdd              INT NOT NULL,
-    CsddBasalPar                  DECIMAL(9,2) NOT NULL,
-    CsddSeguimientoPar            DECIMAL(9,2) NOT NULL,
-    ReduccionCsdd                 DECIMAL(9,2) NOT NULL,
-    PacientesBasalCsddMayor10     INT NOT NULL,
-    PacientesCruzanCorteCsdd      INT NOT NULL,           -- de más de 10 a 10 o menos
-    CONSTRAINT PK_HechoEvaluacionCmaiCsdd PRIMARY KEY (KeyPaciente, KeyTiempo),
-    CONSTRAINT FK_HechoEvaluacionCmaiCsdd_Paciente FOREIGN KEY (KeyPaciente) REFERENCES dbo.DimPaciente (KeyPaciente),
-    CONSTRAINT FK_HechoEvaluacionCmaiCsdd_Tiempo   FOREIGN KEY (KeyTiempo)   REFERENCES dbo.DimTiempo (KeyTiempo)
+    KeyPaciente      INT NOT NULL,
+    KeyTiempo        INT NOT NULL,
+    KeyMusica        INT NOT NULL,
+    KeyIntervencion  INT NOT NULL,
+    KeyCuidador      INT NOT NULL,
+    PuntajeCmai                   DECIMAL(19,9) NOT NULL,  -- M11 (29 a 203), suma de puntajes
+    EvaluacionesConCmai           DECIMAL(19,9) NOT NULL,  -- denominador de PuntajeCmai
+    PuntajeCsdd                   DECIMAL(19,9) NOT NULL,  -- M12 (0 a 38), suma de puntajes
+    EvaluacionesConCsdd           DECIMAL(19,9) NOT NULL,  -- denominador de PuntajeCsdd
+    ParesValidosCmai              DECIMAL(19,9) NOT NULL,
+    CmaiBasalPar                  DECIMAL(19,9) NOT NULL,
+    CmaiSeguimientoPar            DECIMAL(19,9) NOT NULL,
+    ReduccionCmai                 DECIMAL(19,9) NOT NULL,  -- basal − seguimiento
+    RespondedoresCmai             DECIMAL(19,9) NOT NULL,  -- reducción de 6 o más puntos
+    ParesValidosCsdd              DECIMAL(19,9) NOT NULL,
+    CsddBasalPar                  DECIMAL(19,9) NOT NULL,
+    CsddSeguimientoPar            DECIMAL(19,9) NOT NULL,
+    ReduccionCsdd                 DECIMAL(19,9) NOT NULL,
+    PacientesBasalCsddMayor10     DECIMAL(19,9) NOT NULL,
+    PacientesCruzanCorteCsdd      DECIMAL(19,9) NOT NULL,  -- de más de 10 a 10 o menos
+    CONSTRAINT PK_HechoEvaluacionCmaiCsdd PRIMARY KEY (KeyPaciente, KeyTiempo, KeyMusica, KeyIntervencion, KeyCuidador),
+    CONSTRAINT FK_HechoEvaluacionCmaiCsdd_Paciente     FOREIGN KEY (KeyPaciente)     REFERENCES dbo.DimPaciente (KeyPaciente),
+    CONSTRAINT FK_HechoEvaluacionCmaiCsdd_Tiempo       FOREIGN KEY (KeyTiempo)       REFERENCES dbo.DimTiempo (KeyTiempo),
+    CONSTRAINT FK_HechoEvaluacionCmaiCsdd_Musica       FOREIGN KEY (KeyMusica)       REFERENCES dbo.DimMusica (KeyMusica),
+    CONSTRAINT FK_HechoEvaluacionCmaiCsdd_Intervencion FOREIGN KEY (KeyIntervencion) REFERENCES dbo.DimIntervencion (KeyIntervencion),
+    CONSTRAINT FK_HechoEvaluacionCmaiCsdd_Cuidador     FOREIGN KEY (KeyCuidador)     REFERENCES dbo.DimCuidador (KeyCuidador)
 );
 
--- Análisis 4 · Evaluación cognitiva (MMSE). Grano: un MMSE por paciente y visita clínica.
--- La intervención se vincula con la tabla puente (sesiones acumuladas hasta la fecha del MMSE).
+-- Análisis 4 · Evaluación cognitiva (MMSE). Grano: un MMSE por paciente y visita clínica, repartido entre las
+-- actividades y modalidades de las sesiones acumuladas hasta la fecha del MMSE (peso = participaciones de la
+-- combinación ÷ participaciones acumuladas; sin sesiones previas: «Sin exposición previa»).
+-- El MMSE no se analiza por música ni por cuidador (se toma en la visita clínica).
 CREATE TABLE dbo.HechoEvaluacionCognitiva (
-    KeyPaciente  INT NOT NULL,
-    KeyTiempo    INT NOT NULL,
-    PuntajeMmse                  DECIMAL(9,2) NULL,       -- M13 (0 a 30)
-    PacientesUltimoMmse          INT NOT NULL,            -- 1 en el último MMSE válido del paciente
-    PuntajeUltimoMmse            DECIMAL(9,2) NOT NULL,
-    PacientesConVariacionMmse    INT NOT NULL,            -- 1 en el último MMSE si hay dos evaluaciones distintas
-    VariacionMmse                DECIMAL(9,2) NOT NULL,   -- último − primero
-    CONSTRAINT PK_HechoEvaluacionCognitiva PRIMARY KEY (KeyPaciente, KeyTiempo),
-    CONSTRAINT FK_HechoEvaluacionCognitiva_Paciente FOREIGN KEY (KeyPaciente) REFERENCES dbo.DimPaciente (KeyPaciente),
-    CONSTRAINT FK_HechoEvaluacionCognitiva_Tiempo   FOREIGN KEY (KeyTiempo)   REFERENCES dbo.DimTiempo (KeyTiempo)
+    KeyPaciente      INT NOT NULL,
+    KeyTiempo        INT NOT NULL,
+    KeyIntervencion  INT NOT NULL,
+    PuntajeMmse                  DECIMAL(19,9) NOT NULL,  -- M13 (0 a 30), suma de puntajes
+    EvaluacionesConMmse          DECIMAL(19,9) NOT NULL,  -- denominador de PuntajeMmse
+    PacientesUltimoMmse          DECIMAL(19,9) NOT NULL,  -- 1 en el último MMSE válido del paciente
+    PuntajeUltimoMmse            DECIMAL(19,9) NOT NULL,
+    PacientesConVariacionMmse    DECIMAL(19,9) NOT NULL,  -- 1 en el último MMSE si hay dos evaluaciones distintas
+    VariacionMmse                DECIMAL(19,9) NOT NULL,  -- último − primero
+    CONSTRAINT PK_HechoEvaluacionCognitiva PRIMARY KEY (KeyPaciente, KeyTiempo, KeyIntervencion),
+    CONSTRAINT FK_HechoEvaluacionCognitiva_Paciente     FOREIGN KEY (KeyPaciente)     REFERENCES dbo.DimPaciente (KeyPaciente),
+    CONSTRAINT FK_HechoEvaluacionCognitiva_Tiempo       FOREIGN KEY (KeyTiempo)       REFERENCES dbo.DimTiempo (KeyTiempo),
+    CONSTRAINT FK_HechoEvaluacionCognitiva_Intervencion FOREIGN KEY (KeyIntervencion) REFERENCES dbo.DimIntervencion (KeyIntervencion)
 );
 
--- Análisis 5 · Agitación por turno. Grano: un paciente por turno asistencial.
--- Las medidas del trimestre inicial y del reciente (el último comparable) permiten calcular la tasa
+-- Análisis 5 · Agitación por turno. Grano: un paciente por turno asistencial, repartido entre las pistas y las
+-- actividades de las sesiones del paciente en el mismo trimestre del turno (peso = unidades de la combinación
+-- ÷ unidades del trimestre; sin sesiones: miembros «Sin exposición documentada»). El cuidador es el responsable
+-- del turno. Las medidas del trimestre inicial y del reciente (el último comparable) permiten calcular la tasa
 -- episodios ÷ turnos en cualquier corte, incluido el turno.
 CREATE TABLE dbo.HechoAgitacionPorTurno (
-    KeyPaciente  INT NOT NULL,
-    KeyTiempo    INT NOT NULL,
-    KeyTurno     INT NOT NULL,
-    KeyCuidador  INT NOT NULL,
-    EpisodiosAgitacion          INT NOT NULL,   -- M14 (turnos observados con conteo válido)
-    TurnosObservadosValidos     INT NOT NULL,   -- M15
-    EpisodiosTrimestreInicial   INT NOT NULL,
-    TurnosTrimestreInicial      INT NOT NULL,
-    EpisodiosTrimestreReciente  INT NOT NULL,
-    TurnosTrimestreReciente     INT NOT NULL,
-    CONSTRAINT PK_HechoAgitacionPorTurno PRIMARY KEY (KeyPaciente, KeyTiempo, KeyTurno, KeyCuidador),
-    CONSTRAINT FK_HechoAgitacionPorTurno_Paciente FOREIGN KEY (KeyPaciente) REFERENCES dbo.DimPaciente (KeyPaciente),
-    CONSTRAINT FK_HechoAgitacionPorTurno_Tiempo   FOREIGN KEY (KeyTiempo)   REFERENCES dbo.DimTiempo (KeyTiempo),
-    CONSTRAINT FK_HechoAgitacionPorTurno_Turno    FOREIGN KEY (KeyTurno)    REFERENCES dbo.DimTurno (KeyTurno),
-    CONSTRAINT FK_HechoAgitacionPorTurno_Cuidador FOREIGN KEY (KeyCuidador) REFERENCES dbo.DimCuidador (KeyCuidador)
+    KeyPaciente      INT NOT NULL,
+    KeyTiempo        INT NOT NULL,
+    KeyTurno         INT NOT NULL,
+    KeyCuidador      INT NOT NULL,
+    KeyMusica        INT NOT NULL,
+    KeyIntervencion  INT NOT NULL,
+    EpisodiosAgitacion          DECIMAL(19,9) NOT NULL,   -- M14 (turnos observados con conteo válido)
+    TurnosObservadosValidos     DECIMAL(19,9) NOT NULL,   -- M15
+    EpisodiosTrimestreInicial   DECIMAL(19,9) NOT NULL,
+    TurnosTrimestreInicial      DECIMAL(19,9) NOT NULL,
+    EpisodiosTrimestreReciente  DECIMAL(19,9) NOT NULL,
+    TurnosTrimestreReciente     DECIMAL(19,9) NOT NULL,
+    CONSTRAINT PK_HechoAgitacionPorTurno PRIMARY KEY (KeyPaciente, KeyTiempo, KeyTurno, KeyCuidador, KeyMusica, KeyIntervencion),
+    CONSTRAINT FK_HechoAgitacionPorTurno_Paciente     FOREIGN KEY (KeyPaciente)     REFERENCES dbo.DimPaciente (KeyPaciente),
+    CONSTRAINT FK_HechoAgitacionPorTurno_Tiempo       FOREIGN KEY (KeyTiempo)       REFERENCES dbo.DimTiempo (KeyTiempo),
+    CONSTRAINT FK_HechoAgitacionPorTurno_Turno        FOREIGN KEY (KeyTurno)        REFERENCES dbo.DimTurno (KeyTurno),
+    CONSTRAINT FK_HechoAgitacionPorTurno_Cuidador     FOREIGN KEY (KeyCuidador)     REFERENCES dbo.DimCuidador (KeyCuidador),
+    CONSTRAINT FK_HechoAgitacionPorTurno_Musica       FOREIGN KEY (KeyMusica)       REFERENCES dbo.DimMusica (KeyMusica),
+    CONSTRAINT FK_HechoAgitacionPorTurno_Intervencion FOREIGN KEY (KeyIntervencion) REFERENCES dbo.DimIntervencion (KeyIntervencion)
 );
 GO
 
-/* ========================== TABLAS PUENTE ==========================
-   Peso: reparte la medida del hecho entre los miembros de la dimensión; suma 1 por hecho.
-   Uso: SUM(medida * Peso) al cortar por la dimensión del puente.               */
-
-CREATE TABLE dbo.PuenteEvaluacionCmaiCsddMusica (
-    KeyPaciente INT NOT NULL, KeyTiempo INT NOT NULL, KeyMusica INT NOT NULL,
-    Peso DECIMAL(18,12) NOT NULL,
-    CONSTRAINT PK_PuenteEvaluacionCmaiCsddMusica PRIMARY KEY (KeyPaciente, KeyTiempo, KeyMusica),
-    CONSTRAINT FK_PuenteEvaluacionCmaiCsddMusica_Hecho  FOREIGN KEY (KeyPaciente, KeyTiempo) REFERENCES dbo.HechoEvaluacionCmaiCsdd (KeyPaciente, KeyTiempo),
-    CONSTRAINT FK_PuenteEvaluacionCmaiCsddMusica_Musica FOREIGN KEY (KeyMusica) REFERENCES dbo.DimMusica (KeyMusica)
-);
-CREATE TABLE dbo.PuenteEvaluacionCmaiCsddIntervencion (
-    KeyPaciente INT NOT NULL, KeyTiempo INT NOT NULL, KeyIntervencion INT NOT NULL,
-    Peso DECIMAL(18,12) NOT NULL,
-    CONSTRAINT PK_PuenteEvaluacionCmaiCsddIntervencion PRIMARY KEY (KeyPaciente, KeyTiempo, KeyIntervencion),
-    CONSTRAINT FK_PuenteEvaluacionCmaiCsddIntervencion_Hecho FOREIGN KEY (KeyPaciente, KeyTiempo) REFERENCES dbo.HechoEvaluacionCmaiCsdd (KeyPaciente, KeyTiempo),
-    CONSTRAINT FK_PuenteEvaluacionCmaiCsddIntervencion_Dim   FOREIGN KEY (KeyIntervencion) REFERENCES dbo.DimIntervencion (KeyIntervencion)
-);
-CREATE TABLE dbo.PuenteEvaluacionCmaiCsddCuidador (
-    KeyPaciente INT NOT NULL, KeyTiempo INT NOT NULL, KeyCuidador INT NOT NULL,
-    Peso DECIMAL(18,12) NOT NULL,
-    CONSTRAINT PK_PuenteEvaluacionCmaiCsddCuidador PRIMARY KEY (KeyPaciente, KeyTiempo, KeyCuidador),
-    CONSTRAINT FK_PuenteEvaluacionCmaiCsddCuidador_Hecho FOREIGN KEY (KeyPaciente, KeyTiempo) REFERENCES dbo.HechoEvaluacionCmaiCsdd (KeyPaciente, KeyTiempo),
-    CONSTRAINT FK_PuenteEvaluacionCmaiCsddCuidador_Dim   FOREIGN KEY (KeyCuidador) REFERENCES dbo.DimCuidador (KeyCuidador)
-);
-CREATE TABLE dbo.PuenteEvaluacionCognitivaIntervencion (
-    KeyPaciente INT NOT NULL, KeyTiempo INT NOT NULL, KeyIntervencion INT NOT NULL,
-    Peso DECIMAL(18,12) NOT NULL,
-    CONSTRAINT PK_PuenteEvaluacionCognitivaIntervencion PRIMARY KEY (KeyPaciente, KeyTiempo, KeyIntervencion),
-    CONSTRAINT FK_PuenteEvaluacionCognitivaIntervencion_Hecho FOREIGN KEY (KeyPaciente, KeyTiempo) REFERENCES dbo.HechoEvaluacionCognitiva (KeyPaciente, KeyTiempo),
-    CONSTRAINT FK_PuenteEvaluacionCognitivaIntervencion_Dim   FOREIGN KEY (KeyIntervencion) REFERENCES dbo.DimIntervencion (KeyIntervencion)
-);
-
--- Para la agitación el vínculo es por paciente y trimestre (no por turno): se une el hecho con
--- DimTiempo.Trimestre y con KeyPaciente.
-CREATE TABLE dbo.PuenteAgitacionPorTurnoMusica (
-    KeyPaciente INT NOT NULL, Trimestre VARCHAR(10) NOT NULL, KeyMusica INT NOT NULL,
-    Peso DECIMAL(18,12) NOT NULL,
-    CONSTRAINT PK_PuenteAgitacionPorTurnoMusica PRIMARY KEY (KeyPaciente, Trimestre, KeyMusica),
-    CONSTRAINT FK_PuenteAgitacionPorTurnoMusica_Paciente FOREIGN KEY (KeyPaciente) REFERENCES dbo.DimPaciente (KeyPaciente),
-    CONSTRAINT FK_PuenteAgitacionPorTurnoMusica_Musica   FOREIGN KEY (KeyMusica) REFERENCES dbo.DimMusica (KeyMusica)
-);
-CREATE TABLE dbo.PuenteAgitacionPorTurnoIntervencion (
-    KeyPaciente INT NOT NULL, Trimestre VARCHAR(10) NOT NULL, KeyIntervencion INT NOT NULL,
-    Peso DECIMAL(18,12) NOT NULL,
-    CONSTRAINT PK_PuenteAgitacionPorTurnoIntervencion PRIMARY KEY (KeyPaciente, Trimestre, KeyIntervencion),
-    CONSTRAINT FK_PuenteAgitacionPorTurnoIntervencion_Paciente FOREIGN KEY (KeyPaciente) REFERENCES dbo.DimPaciente (KeyPaciente),
-    CONSTRAINT FK_PuenteAgitacionPorTurnoIntervencion_Dim      FOREIGN KEY (KeyIntervencion) REFERENCES dbo.DimIntervencion (KeyIntervencion)
-);
-GO
 SELECT name AS tabla_creada FROM sys.tables ORDER BY name;

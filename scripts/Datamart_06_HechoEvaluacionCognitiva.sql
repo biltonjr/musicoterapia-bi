@@ -3,13 +3,15 @@
    Análisis dimensional 4 · Evaluación cognitiva (medida M13; indicador K5).
    ----------------------------------------------------------------------------
    Grano: un MMSE por paciente y visita clínica (se incluyen también los que no
-   tienen puntaje válido, con PuntajeMmse nulo).
-   Las medidas del último MMSE válido de cada paciente van en esa fila:
+   tienen puntaje válido, con puntaje 0 y sin contar en EvaluacionesConMmse),
+   repartido entre las actividades y modalidades de las sesiones acumuladas del
+   paciente hasta la fecha del MMSE (sección 3.6.2). Peso = participaciones de la
+   combinación ÷ participaciones acumuladas; suma 1 por MMSE. Sin sesiones
+   previas: miembro «Sin exposición previa».
+   Las medidas del último MMSE válido de cada paciente van en esa evaluación:
        K5 = SUM(PuntajeUltimoMmse) ÷ SUM(PacientesUltimoMmse)
        Variación = SUM(VariacionMmse) ÷ SUM(PacientesConVariacionMmse)
-   La intervención se vincula con las sesiones acumuladas del paciente hasta la
-   fecha del MMSE (sección 3.6.2); el peso = sesiones de la actividad y modalidad
-   ÷ sesiones acumuladas y suma 1. Sin sesiones previas: «Sin exposición previa».
+       Puntaje promedio = SUM(PuntajeMmse) ÷ SUM(EvaluacionesConMmse)
    Requiere haber ejecutado 02_Dimensiones. Se puede ejecutar n veces.
    ============================================================================ */
 USE [Datamart_Musicoterapia_Alzheimer];
@@ -27,7 +29,6 @@ WHERE i.codigo_instrumento = 'MMSE'
 GROUP BY e.id_evaluacion_paciente, e.id_paciente, CAST(e.fecha_hora_evaluacion AS date);
 GO
 
-/* ------------------------------- Hecho ------------------------------- */
 CREATE OR ALTER VIEW dbo.v_datosHechoEvaluacionCognitiva AS
 WITH val AS (   -- solo los MMSE con puntaje válido: último, primero y cantidad por paciente
     SELECT id_evaluacion_paciente, id_paciente, fecha, p,
@@ -37,54 +38,57 @@ WITH val AS (   -- solo los MMSE con puntaje válido: último, primero y cantida
            f_pri  = MIN(fecha) OVER (PARTITION BY id_paciente)
     FROM dbo.v_aux_evaluacionesMmse
     WHERE p IS NOT NULL
+),
+eva AS (
+    SELECT ev.id_paciente, ev.fecha, ev.p,
+           ultimo  = CASE WHEN v.rn_ult = 1 THEN 1 ELSE 0 END,
+           p_ult   = CASE WHEN v.rn_ult = 1 THEN v.p ELSE 0 END,
+           con_var = CASE WHEN v.rn_ult = 1 AND v.n >= 2 AND v.fecha <> v.f_pri THEN 1 ELSE 0 END,
+           variac  = CASE WHEN v.rn_ult = 1 AND v.n >= 2 AND v.fecha <> v.f_pri THEN v.p - v.p_pri ELSE 0 END
+    FROM dbo.v_aux_evaluacionesMmse ev
+    LEFT JOIN val v ON v.id_evaluacion_paciente = ev.id_evaluacion_paciente
+),
+unid AS (   -- participaciones acumuladas hasta la fecha del MMSE
+    SELECT e.id_paciente, e.fecha,
+           actividad = ISNULL(p.tipo_actividad, 'SIN_EXPOSICION_PREVIA'),
+           modalidad = ISNULL(p.modalidad_sesion, 'SIN_EXPOSICION_PREVIA')
+    FROM eva e
+    LEFT JOIN dbo.v_aux_participaciones p ON p.id_paciente = e.id_paciente AND p.fecha <= e.fecha
+),
+rep AS (
+    SELECT id_paciente, fecha, actividad, modalidad,
+           n     = COUNT(*),
+           total = SUM(COUNT(*)) OVER (PARTITION BY id_paciente, fecha)
+    FROM unid
+    GROUP BY id_paciente, fecha, actividad, modalidad
 )
 SELECT
-    idPaciente = ev.id_paciente,
-    idTiempo   = ev.fecha,
-    PuntajeMmse = ev.p,
-    PacientesUltimoMmse       = CASE WHEN v.rn_ult = 1 THEN 1 ELSE 0 END,
-    PuntajeUltimoMmse         = CASE WHEN v.rn_ult = 1 THEN v.p ELSE 0 END,
-    PacientesConVariacionMmse = CASE WHEN v.rn_ult = 1 AND v.n >= 2 AND v.fecha <> v.f_pri THEN 1 ELSE 0 END,
-    VariacionMmse             = CASE WHEN v.rn_ult = 1 AND v.n >= 2 AND v.fecha <> v.f_pri THEN v.p - v.p_pri ELSE 0 END
-FROM dbo.v_aux_evaluacionesMmse ev
-LEFT JOIN val v ON v.id_evaluacion_paciente = ev.id_evaluacion_paciente;
+    idPaciente   = e.id_paciente,
+    idTiempo     = e.fecha,
+    idActividad  = r.actividad,
+    idModalidad  = r.modalidad,
+    PuntajeMmse               = w.peso * ISNULL(e.p, 0),
+    EvaluacionesConMmse       = CASE WHEN e.p IS NOT NULL THEN w.peso ELSE 0 END,
+    PacientesUltimoMmse       = w.peso * e.ultimo,
+    PuntajeUltimoMmse         = w.peso * e.p_ult,
+    PacientesConVariacionMmse = w.peso * e.con_var,
+    VariacionMmse             = w.peso * e.variac
+FROM eva e
+JOIN rep r ON r.id_paciente = e.id_paciente AND r.fecha = e.fecha
+CROSS APPLY (SELECT peso = CAST(CAST(r.n AS decimal(18,12)) / r.total AS decimal(19,12))) w;
 GO
 MERGE [Datamart_Musicoterapia_Alzheimer].[dbo].[HechoEvaluacionCognitiva] AS hecho USING
-(SELECT dp.KeyPaciente, dt.KeyTiempo, v.PuntajeMmse, v.PacientesUltimoMmse, v.PuntajeUltimoMmse,
-        v.PacientesConVariacionMmse, v.VariacionMmse
+(SELECT dp.KeyPaciente, dt.KeyTiempo, di.KeyIntervencion, v.PuntajeMmse, v.EvaluacionesConMmse,
+        v.PacientesUltimoMmse, v.PuntajeUltimoMmse, v.PacientesConVariacionMmse, v.VariacionMmse
  FROM v_datosHechoEvaluacionCognitiva v
- JOIN [Datamart_Musicoterapia_Alzheimer].[dbo].[DimPaciente] dp ON dp.idPaciente = v.idPaciente
- JOIN [Datamart_Musicoterapia_Alzheimer].[dbo].[DimTiempo]   dt ON dt.idTiempo = v.idTiempo) AS oltp
-ON oltp.KeyPaciente = hecho.KeyPaciente AND oltp.KeyTiempo = hecho.KeyTiempo
-WHEN NOT MATCHED THEN
-    INSERT (KeyPaciente, KeyTiempo, PuntajeMmse, PacientesUltimoMmse, PuntajeUltimoMmse, PacientesConVariacionMmse, VariacionMmse)
-    VALUES (KeyPaciente, KeyTiempo, PuntajeMmse, PacientesUltimoMmse, PuntajeUltimoMmse, PacientesConVariacionMmse, VariacionMmse);
-GO
-
-/* ----------------- Puente con Intervención (peso = sesiones) ----------------- */
-CREATE OR ALTER VIEW dbo.v_datosPuenteEvaluacionCognitivaIntervencion AS
-WITH g AS (
-    SELECT ev.id_paciente, ev.fecha,
-           actividad = ISNULL(p.tipo_actividad, 'SIN_EXPOSICION_PREVIA'),
-           modalidad = ISNULL(p.modalidad_sesion, 'SIN_EXPOSICION_PREVIA'),
-           n         = COUNT(*)
-    FROM dbo.v_aux_evaluacionesMmse ev
-    LEFT JOIN v_aux_participaciones p ON p.id_paciente = ev.id_paciente AND p.fecha <= ev.fecha
-    GROUP BY ev.id_paciente, ev.fecha, ISNULL(p.tipo_actividad, 'SIN_EXPOSICION_PREVIA'), ISNULL(p.modalidad_sesion, 'SIN_EXPOSICION_PREVIA')
-)
-SELECT idPaciente = id_paciente, idTiempo = fecha, idActividad = actividad, idModalidad = modalidad,
-       Peso = CAST(n AS decimal(18,12)) / SUM(n) OVER (PARTITION BY id_paciente, fecha)
-FROM g;
-GO
-MERGE [Datamart_Musicoterapia_Alzheimer].[dbo].[PuenteEvaluacionCognitivaIntervencion] AS puente USING
-(SELECT dp.KeyPaciente, dt.KeyTiempo, di.KeyIntervencion, v.Peso
- FROM v_datosPuenteEvaluacionCognitivaIntervencion v
  JOIN [Datamart_Musicoterapia_Alzheimer].[dbo].[DimPaciente]     dp ON dp.idPaciente = v.idPaciente
  JOIN [Datamart_Musicoterapia_Alzheimer].[dbo].[DimTiempo]       dt ON dt.idTiempo = v.idTiempo
  JOIN [Datamart_Musicoterapia_Alzheimer].[dbo].[DimIntervencion] di ON di.idActividad = v.idActividad AND di.idModalidad = v.idModalidad) AS oltp
-ON oltp.KeyPaciente = puente.KeyPaciente AND oltp.KeyTiempo = puente.KeyTiempo AND oltp.KeyIntervencion = puente.KeyIntervencion
+ON oltp.KeyPaciente = hecho.KeyPaciente AND oltp.KeyTiempo = hecho.KeyTiempo AND oltp.KeyIntervencion = hecho.KeyIntervencion
 WHEN NOT MATCHED THEN
-    INSERT (KeyPaciente, KeyTiempo, KeyIntervencion, Peso) VALUES (KeyPaciente, KeyTiempo, KeyIntervencion, Peso);
+    INSERT (KeyPaciente, KeyTiempo, KeyIntervencion, PuntajeMmse, EvaluacionesConMmse,
+            PacientesUltimoMmse, PuntajeUltimoMmse, PacientesConVariacionMmse, VariacionMmse)
+    VALUES (KeyPaciente, KeyTiempo, KeyIntervencion, PuntajeMmse, EvaluacionesConMmse,
+            PacientesUltimoMmse, PuntajeUltimoMmse, PacientesConVariacionMmse, VariacionMmse);
 GO
-SELECT 'HechoEvaluacionCognitiva' AS tabla, COUNT(*) AS filas FROM [Datamart_Musicoterapia_Alzheimer].[dbo].[HechoEvaluacionCognitiva]
-UNION ALL SELECT 'PuenteEvaluacionCognitivaIntervencion', COUNT(*) FROM [Datamart_Musicoterapia_Alzheimer].[dbo].[PuenteEvaluacionCognitivaIntervencion];
+SELECT 'HechoEvaluacionCognitiva' AS tabla, COUNT(*) AS filas FROM [Datamart_Musicoterapia_Alzheimer].[dbo].[HechoEvaluacionCognitiva];

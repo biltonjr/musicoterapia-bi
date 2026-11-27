@@ -213,7 +213,7 @@ WHEN NOT MATCHED THEN
     VALUES (idTipoTurno, TipoTurno);
 GO
 
-/* ---------------- Vistas auxiliares para los hechos con tabla puente (05, 06 y 07) ---------------- */
+/* ------- Vistas auxiliares para repartir los hechos clínicos entre las sesiones vinculadas (05, 06 y 07) ------- */
 
 -- Participaciones realizadas (no ausentes) con los datos de su sesión
 CREATE OR ALTER VIEW dbo.v_aux_participaciones AS
@@ -224,6 +224,15 @@ SELECT p.id_participacion_sesion, p.id_paciente, s.id_sesion_musical,
 FROM [BD_Musicoterapia_Alzheimer].[dbo].[participacion_sesion] p
 JOIN [BD_Musicoterapia_Alzheimer].[dbo].[sesion_musical] s ON s.id_sesion_musical = p.id_sesion_musical
 WHERE p.estado_participacion <> 'AUSENTE';
+GO
+-- Unidades de exposición: cada pista que sonó en una participación; una participación sin música es una
+-- unidad con la música 0/0 («Sin exposición documentada»). Es la base del peso en los hechos 05 y 07.
+CREATE OR ALTER VIEW dbo.v_aux_unidadesExposicion AS
+SELECT p.id_participacion_sesion, p.id_paciente, p.fecha, p.tipo_actividad, p.modalidad_sesion, p.id_responsable,
+       id_cancion = ISNULL(x.id_cancion, 0),
+       id_lista   = CASE WHEN x.id_cancion IS NULL THEN 0 ELSE p.id_lista END
+FROM dbo.v_aux_participaciones p
+LEFT JOIN [BD_Musicoterapia_Alzheimer].[dbo].[exposicion_musical] x ON x.id_participacion_sesion = p.id_participacion_sesion;
 GO
 -- Evaluaciones de intervención (CMAI y CSDD) con la fecha de la evaluación basal del paciente
 CREATE OR ALTER VIEW dbo.v_aux_evaluacionesIntervencion AS
