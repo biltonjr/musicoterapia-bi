@@ -13,10 +13,15 @@ Regla aplicada a cada campo de un formulario: **si el OLTP tiene una columna par
 | Ubicación | Cambio |
 |---|---|
 | Sección 4.2 (inicio) | Nota de adaptación: las tablas 4.2.1–4.2.7 conservan los requerimientos de origen; donde difieren de los formularios, prevalecen los de 4.7. |
-| Sección 4.7 (inicio) | Nota «Adaptación al OLTP» y nota «Pendiente de decisión (sin modificar)». |
+| Sección 4.7 (inicio) | Nota «Adaptación al OLTP» y, en la segunda tanda, nota «Decisiones sobre K4 y K2». |
 | Sección 4.7, tabla de fichas | Filas FR01, FR02, FR03, FR07 y FR08 reescritas. Frase final: «conserva la trazabilidad del registro» pasa a «identifica al responsable que la registra». |
 | FR01, FR02, FR03, FR05, FR06, FR07, FR08 | Formularios adaptados; cada uno lleva su nota «Adaptado al OLTP». |
-| FR04, KPI 4, RP03, Figura 2, 4.5 (fila K4), 4.6 (grano Adherencia) | **Sin cambios**, a la espera de decisión (ver al final). |
+| FR04 | **Segunda tanda (K4, opción C):** pasa de ficha manual a resumen calculado de FR03; fila de la tabla de 4.7 reescrita. |
+| 4.3, KPI 4 (tabla resumen y ficha del KPI) | **Segunda tanda:** «en intervención» definido como las semanas entre la primera y la última sesión del paciente; filas nuevas «En intervención» y «Limitación». |
+| 4.3, KPI 2 (tabla resumen y ficha del KPI) | **Segunda tanda:** se quita «por grupo de conductas» de los campos. |
+| 4.6, grano «Adherencia» | **Segunda tanda:** «Un paciente en intervención por semana (de su primera a su última sesión)». |
+| Figura 2 | **Segunda tanda:** la imagen no cambia; se agrega una nota que traduce «Programa» y «Asignado» a lo que guarda el OLTP. |
+| 4.8, RP03 | **Segunda tanda:** filtros sin «programa» ni «responsable asignado»; se retira «Cobertura insuficiente» y la mención a casos indeterminados. |
 
 ## Cambios por formulario
 
@@ -58,6 +63,19 @@ La sección A (paciente) se registra una vez; las B a F, en cada visita. El tít
 | Puntaje breve con cuatro grupos de 0–4 | Puntaje total de 0 a 16, antes y después | `participacion_sesion.puntaje_agitacion_antes`, `puntaje_agitacion_despues` |
 | — | Tipo de respuesta observada (sonrisa, alegría, canto, movimiento, participación, calma), pista en curso, observador y descripción | `observacion_paciente`, `clasificacion_observacion` |
 
+### FR04 Control semanal de adherencia (segunda tanda)
+
+| Se retira | Se agrega / cambia | Origen en el OLTP |
+|---|---|---|
+| Ficha llenada a mano por paciente y semana | Resumen calculado a partir de FR03 | `participacion_sesion`, `sesion_musical` |
+| Programa y responsable de la ficha | — (no existen en el OLTP) | — |
+| Vigencia en la semana (en / fuera de intervención) marcada por una persona | Vigencia deducida: semanas entre la primera y la última sesión del paciente | fechas de `sesion_musical` |
+| Cobertura del registro (completa, insuficiente, cero sesiones confirmado) | — | — |
+| Clasificación «indeterminada» | Solo «Cumple» / «No cumple»; una semana en intervención sin sesiones es «No cumple» | — |
+| Minutos realizados escritos | Minutos desde el ingreso hasta la salida del paciente | `participacion_sesion.fecha_hora_ingreso_paciente`, `fecha_hora_salida_paciente` |
+
+Efecto en K4: con esta definición el valor de prueba es 9,2 % (68 527 de 747 483 paciente-semanas); ver [`Verificacion_KPIs_OLTP.md`](Verificacion_KPIs_OLTP.md). Las semanas sin sesión toman la actividad y el responsable de la sesión más reciente para conservar los cortes por Intervención y Cuidador.
+
 ### FR05 CMAI y FR06 CSDD
 
 | Se retira | Se agrega / cambia | Columna del OLTP |
@@ -86,11 +104,13 @@ La periodicidad de tres meses se conserva: los datos la cumplen para el CMAI y e
 
 ## Consecuencias que conviene tener presentes
 
+- **K4 bajo por construcción.** Con la opción C y los datos actuales K4 es 9,2 %: cada paciente tiene unas 12 sesiones en unas 32 semanas y la dosis exige 3 en la misma semana.
+
 - **Sin preferencias musicales.** Ya no hay dónde registrar la música preferida ni evitada de cada paciente. La hoja maestra señalaba como vacío de la literatura la falta de comparación entre música preferida y no preferida; con el OLTP actual esa comparación no podrá hacerse. Los KPI no la usan: K1 y K6 se segmentan por género, época, artista y lista, que sí existen.
 - **Perfil genético en el formulario.** El OLTP guarda APOE de 20 040 pacientes y ahora FR01 lo recoge, marcado como dato sensible. Se puede retirar de FR01 si prefieres no recogerlo.
 - **Marca «escenario»** (`HIBRIDO` / `SINTETICO_IA`) y 36 centros: el primero no se captura en formularios (es una marca interna del OLTP); el segundo se recoge en FR01 como «centro de atención».
 - **Trazabilidad.** El OLTP identifica al responsable de cada registro pero no guarda la fecha y hora de captura ni la ficha de origen; por eso el texto de 4.7 se redujo a «identifica al responsable».
-- **«Sesión realizada».** Con la nueva «participación», una sesión realizada es una participación completa o interrumpida; la ausente no cuenta. Aplica cuando se defina K4.
+- **«Sesión realizada».** Con la nueva «participación», una sesión realizada es una participación completa o interrumpida; la ausente no cuenta. Aplica al calcular K4 y a FR04.
 
 ## Textos de otras secciones que difieren del OLTP y no se propagaron
 
@@ -103,20 +123,23 @@ La indicación fue adaptar los formularios, así que estas secciones quedan como
 | 4.2.4 | NPI-Q, PAS, MDS, QoL-AD, MADRS y Lawton (el OLTP no tiene esas escalas) |
 | 4.2.7, reglas 3 y 4; texto previo a 4.2.5 | MMSE cada 3 meses; ventana de 1 semana (el OLTP usa 8 días calendario) |
 | 4.3, KPI 3 y KPI 5 («Limitación») | «En el proyecto, cada 3 meses» aplicado al MMSE |
-| 4.3, KPI 2 («Campos») | «CMAI total y por grupo de conductas» (el OLTP guarda solo el total) |
-| 4.5 y Figura 3 | Atributo «Asignado» del cuidador (el OLTP no guarda asignación; el responsable sale de las sesiones) |
+| 4.5 y Figura 3 | Atributo «Asignado» del cuidador (el OLTP no guarda asignación; el responsable sale de las sesiones). En la Figura 2 ya se agregó la nota; en la Figura 3 no |
 | Título y 4.1 | «Un centro geriátrico» (el OLTP tiene 36) |
 | 4.8, RP01 | «Sesiones con y sin música» (todas las sesiones del OLTP tienen música) |
 
 El archivo `BASE_Informe_Inteligencia_de_Negocios_Alzheimer.docx` **no se modificó**: queda con la versión anterior y ya no coincide con el `.md`.
 
-## Pendiente de decisión (operaciones detenidas)
+## Decisiones sobre K4 y K2 (segunda tanda, 2026-11-26)
 
-| Elemento | Motivo | Detalle |
+Primero se detuvieron las operaciones sobre estos dos KPI porque no se obtenían del OLTP tal como estaban escritos. El usuario decidió:
+
+| KPI | Problema | Decisión aplicada |
 |---|---|---|
-| FR04, KPI 4, RP03, Figura 2, grano «Adherencia», fila K4 de 4.5 | El OLTP no distingue «en intervención sin sesiones» de «fuera de intervención»; K4 va de 3,1 % a 60,5 % según el denominador | [`Verificacion_KPIs_OLTP.md`](Verificacion_KPIs_OLTP.md) |
-| «CMAI por grupo de conductas» en KPI 2 | El OLTP guarda solo el puntaje total | ídem |
+| K4 | El OLTP no distingue «en intervención sin sesiones» de «fuera de intervención»; el resultado iba de 3,1 % a 60,5 % según el denominador | **Opción C:** en intervención = semanas entre la primera y la última sesión del paciente. Se modificó la definición de K4 y se adaptaron FR04, el grano «Adherencia», la Figura 2 (nota) y RP03. La fila K4 de la matriz 4.5 no cambia: sigue en «Sí» para Intervención y Cuidador porque las semanas sin sesión toman los datos de la sesión más reciente. |
+| K2 | «CMAI por grupo de conductas»: el OLTP guarda solo el total | Se quitó «por grupo de conductas» de los campos de KPI 2. |
+
+Detalle de la verificación y resultados de prueba en [`Verificacion_KPIs_OLTP.md`](Verificacion_KPIs_OLTP.md).
 
 ## Efecto sobre la revisión de cumplimiento
 
-Los archivos de `Cumplimiento/` se redactaron contra la hoja maestra anterior (commit `b7bec70`) y quedan como registro de ese momento. Varias discrepancias de `03_Discrepancias_Pendientes_de_Decision.md` quedan resueltas a nivel de formularios por esta decisión (D-01, D-03 a D-10, D-12 a D-15, D-17, D-19 y D-21; el texto de otras secciones sigue sin propagar, ver arriba). Siguen abiertas D-02 y D-16 (adherencia), D-11 (CMAI por grupo), D-18 (pacientes sintéticos), D-20 (población) y las de calidad de datos D-22 a D-25.
+Los archivos de `Cumplimiento/` se redactaron contra la hoja maestra anterior (commit `b7bec70`) y quedan como registro de ese momento. Varias discrepancias de `03_Discrepancias_Pendientes_de_Decision.md` quedan resueltas por estas decisiones (D-01 a D-17, D-19 y D-21; el texto de otras secciones sigue sin propagar, ver arriba). Siguen abiertas D-18 (pacientes sintéticos), D-20 (población) y las de calidad de datos D-22 a D-25.

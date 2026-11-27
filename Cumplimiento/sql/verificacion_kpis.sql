@@ -5,6 +5,7 @@
      sqlcmd -S localhost -E -C -d BD_Musicoterapia_Alzheimer -W -s "|" -i verificacion_kpis.sql
    ============================================================================ */
 SET NOCOUNT ON;
+SET DATEFIRST 7; -- la semana se ancla en lunes con DATEPART(weekday); se fija para que no dependa del idioma de la sesión
 
 /* ---------- Tablas auxiliares temporales (no tocan el esquema) ---------- */
 IF OBJECT_ID('tempdb..#pares') IS NOT NULL DROP TABLE #pares;
@@ -69,29 +70,37 @@ SELECT 'K3 global' corte, COUNT(*) pares, AVG(pb-pl) reduccion_prom, SUM(CASE WH
 SELECT 'K3: mismas fechas basal/seguimiento que el CMAI' corte, COUNT(*) pares_con_mismas_fechas FROM #pares a JOIN #pares b ON b.id_paciente=a.id_paciente AND b.inst='CSDD' AND b.fb=a.fb AND b.fl=a.fl WHERE a.inst='CMAI';
 SELECT 'K3 por año del seguimiento (Tiempo)' corte, YEAR(fl) valor, COUNT(*) pares, AVG(pb-pl) reduccion_prom FROM #pares WHERE inst='CSDD' GROUP BY YEAR(fl) ORDER BY 2;
 
-/* ======================= K4 · Tasa de adherencia a la intervención ======================= */
-PRINT '--- K4';
+/* ======================= K4 · Tasa de adherencia a la intervención (definición adoptada: opción C) =======================
+   «En intervención» en una semana = semana ISO comprendida entre la semana de la primera sesión y la de la última sesión del paciente.
+   Dosis = más de 2 sesiones y ≥30 minutos acumulados en la semana.
+   Intervención y Cuidador de una semana sin sesión = los de la sesión más reciente del paciente. */
+PRINT '--- K4 (opción C)';
 IF OBJECT_ID('tempdb..#sem') IS NOT NULL DROP TABLE #sem;
--- Paciente-semana ISO con sesiones: sesiones y minutos (numerador de la dosis)
-SELECT id_paciente, DATEADD(day, -(DATEPART(weekday, fecha)+5)%7, fecha) lunes, COUNT(*) ses, SUM(minutos) mins,
-       CASE WHEN COUNT(*)>2 AND SUM(minutos)>=30 THEN 1 ELSE 0 END cumple
+SELECT id_paciente, DATEADD(day, -(DATEPART(weekday, fecha)+5)%7, fecha) lunes, COUNT(*) ses, SUM(minutos) mins
 INTO #sem FROM #ses GROUP BY id_paciente, DATEADD(day, -(DATEPART(weekday, fecha)+5)%7, fecha);
-SELECT 'K4 numerador: paciente-semana que cumplen la dosis' corte, COUNT(*) paciente_semana_con_sesion, SUM(cumple) cumplen FROM #sem;
--- Denominador A: pacientes «en el programa» según ingreso/salida
-IF OBJECT_ID('tempdb..#semanas') IS NOT NULL DROP TABLE #semanas;
-WITH n AS (SELECT TOP (160) ROW_NUMBER() OVER (ORDER BY (SELECT 1))-1 k FROM sys.all_objects)
-SELECT DATEADD(week, k, CAST('2022-01-03' AS date)) lunes INTO #semanas FROM n;
-SELECT 'K4 denominador A: inscritos (ingreso–salida) por semana' corte, COUNT(*) paciente_semana_inscritos,
-       (SELECT SUM(cumple) FROM #sem) cumplen, 100.0*(SELECT SUM(cumple) FROM #sem)/COUNT(*) k4_pct
-FROM #semanas w JOIN paciente p ON p.fecha_ingreso_programa<=DATEADD(day,6,w.lunes) AND (p.fecha_salida_programa IS NULL OR p.fecha_salida_programa>=w.lunes);
--- Denominador B: solo semanas con al menos una sesión
-SELECT 'K4 denominador B: semanas con al menos una sesión' corte, COUNT(*) paciente_semana, SUM(cumple) cumplen, 100.0*SUM(cumple)/COUNT(*) k4_pct FROM #sem;
--- Denominador C: semanas entre la primera y la última sesión de cada paciente
-SELECT 'K4 denominador C: semanas entre primera y última sesión' corte, SUM(DATEDIFF(week, mn, mx)+1) paciente_semana, (SELECT SUM(cumple) FROM #sem) cumplen,
-       100.0*(SELECT SUM(cumple) FROM #sem)/SUM(DATEDIFF(week, mn, mx)+1) k4_pct
-FROM (SELECT id_paciente, MIN(lunes) mn, MAX(lunes) mx FROM #sem GROUP BY id_paciente) z;
-SELECT 'K4: ¿existe en el OLTP un dato que distinga «en intervención sin sesiones» de «fuera de intervención»?' corte,
-       COUNT(*) columnas_candidatas FROM sys.columns c WHERE c.name LIKE '%vigencia%' OR c.name LIKE '%cobertura_registro%' OR c.name LIKE '%programa%' AND c.name NOT LIKE '%fecha%';
+IF OBJECT_ID('tempdb..#k4') IS NOT NULL DROP TABLE #k4;
+WITH lim AS (SELECT id_paciente, MIN(lunes) mn, MAX(lunes) mx FROM #sem GROUP BY id_paciente),
+     n AS (SELECT TOP (160) ROW_NUMBER() OVER (ORDER BY (SELECT 1))-1 k FROM sys.all_objects),
+     c AS (SELECT l.id_paciente, DATEADD(week, n.k, l.mn) lunes FROM lim l JOIN n ON DATEADD(week, n.k, l.mn) <= l.mx)
+SELECT c.id_paciente, c.lunes, ISNULL(s.ses,0) ses, ISNULL(s.mins,0) mins,
+       CASE WHEN ISNULL(s.ses,0)>2 AND ISNULL(s.mins,0)>=30 THEN 1 ELSE 0 END cumple
+INTO #k4 FROM c LEFT JOIN #sem s ON s.id_paciente=c.id_paciente AND s.lunes=c.lunes;
+CREATE CLUSTERED INDEX ix_k4 ON #k4(id_paciente, lunes);
+
+SELECT 'K4 global (opción C)' corte, COUNT(*) paciente_semana_en_intervencion, SUM(cumple) cumplen, 100.0*SUM(cumple)/COUNT(*) k4_pct,
+       SUM(CASE WHEN ses=0 THEN 1 ELSE 0 END) semanas_sin_sesion FROM #k4;
+SELECT 'K4 semanal: semana del 2023-07-24' corte, COUNT(*) pacientes_en_intervencion, SUM(cumple) cumplen, 100.0*SUM(cumple)/COUNT(*) k4_pct FROM #k4 WHERE lunes='2023-07-24';
+SELECT 'K4 por año-trimestre (Tiempo)' corte, CONCAT(YEAR(lunes),'-T',DATEPART(quarter,lunes)) valor, COUNT(*) paciente_semana, 100.0*SUM(cumple)/COUNT(*) k4_pct FROM #k4 GROUP BY YEAR(lunes), DATEPART(quarter,lunes) ORDER BY 2;
+SELECT 'K4 por sexo (Paciente)' corte, pa.sexo valor, COUNT(*) paciente_semana, 100.0*SUM(k.cumple)/COUNT(*) k4_pct FROM #k4 k JOIN paciente pa ON pa.id_paciente=k.id_paciente GROUP BY pa.sexo;
+IF OBJECT_ID('tempdb..#k4a') IS NOT NULL DROP TABLE #k4a;
+SELECT k.id_paciente, k.lunes, k.ses, k.cumple, x.tipo_actividad, x.modalidad_sesion, x.id_responsable
+INTO #k4a FROM #k4 k OUTER APPLY (SELECT TOP 1 s.tipo_actividad, s.modalidad_sesion, s.id_responsable FROM #ses s WHERE s.id_paciente=k.id_paciente AND s.fecha<DATEADD(day,7,k.lunes) ORDER BY s.fecha DESC, s.id_sesion_musical DESC) x;
+SELECT 'K4: semanas sin actividad/responsable asignable por la sesión más reciente' corte, SUM(CASE WHEN tipo_actividad IS NULL THEN 1 ELSE 0 END) sin_asignar, COUNT(*) paciente_semana FROM #k4a;
+SELECT 'K4 por actividad de la sesión más reciente (Intervención)' corte, tipo_actividad valor, COUNT(*) paciente_semana, 100.0*SUM(cumple)/COUNT(*) k4_pct FROM #k4a GROUP BY tipo_actividad;
+SELECT 'K4 por modalidad de la sesión más reciente (Intervención)' corte, modalidad_sesion valor, COUNT(*) paciente_semana, 100.0*SUM(cumple)/COUNT(*) k4_pct FROM #k4a GROUP BY modalidad_sesion;
+SELECT 'K4 por cargo del responsable de la sesión más reciente (Cuidador)' corte, u.cargo_operativo valor, COUNT(*) paciente_semana, 100.0*SUM(a.cumple)/COUNT(*) k4_pct FROM #k4a a JOIN usuario_sistema u ON u.id_usuario_sistema=a.id_responsable GROUP BY u.cargo_operativo;
+-- Referencia: los otros denominadores que se descartaron
+SELECT 'K4 denominador B (descartado): solo semanas con sesión' corte, COUNT(*) paciente_semana, SUM(CASE WHEN ses>2 AND mins>=30 THEN 1 ELSE 0 END) cumplen, 100.0*SUM(CASE WHEN ses>2 AND mins>=30 THEN 1 ELSE 0 END)/COUNT(*) k4_pct FROM #sem;
 
 /* ======================= K5 · Puntaje cognitivo promedio (MMSE) ======================= */
 PRINT '--- K5';

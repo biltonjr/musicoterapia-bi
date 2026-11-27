@@ -205,9 +205,9 @@ Estas reglas definen los criterios de registro y comparación de los indicadores
 | **KPI**                                                  | **Fórmula global**                                                                                                                                                                                                                                   | **Campos clave**                                                | **Ficha de origen** |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------- |
 | **1\. Tasa de respuesta emocional positiva**             | 100 × participaciones con experiencia positiva ÷ participaciones con experiencia positiva, neutra o negativa. Tasa negativa: mismo denominador. Excluir «no sabe» y vacíos.                                                                          | Experiencia durante la sesión                                   | FR03                |
-| **2\. Reducción promedio de agitación (CMAI)**           | Promedio de (CMAI basal − seguimiento) por paciente con par válido. Respondedores: 100 × pacientes con reducción ≥6 puntos ÷ pacientes con par válido.                                                                                               | CMAI total y por grupo; fechas                                  | FR05                |
+| **2\. Reducción promedio de agitación (CMAI)**           | Promedio de (CMAI basal − seguimiento) por paciente con par válido. Respondedores: 100 × pacientes con reducción ≥6 puntos ÷ pacientes con par válido.                                                                                               | CMAI total; fechas                                  | FR05                |
 | **3\. Reducción promedio de síntomas depresivos (CSDD)** | Promedio de (CSDD basal − seguimiento) por paciente con par válido. Cruce del corte: 100 × pacientes que pasan de >10 a ≤10 ÷ pacientes con par válido y basal >10.                                                                                  | CSDD total; fechas                                              | FR06                |
-| **4\. Tasa de adherencia a la intervención**             | 100 × pacientes en intervención que cumplen la dosis ÷ total de pacientes en intervención de esa semana. Dosis: más de 2 sesiones realizadas y ≥30 minutos acumulados en la semana.                                                                  | Fecha, hora de inicio y de fin                                  | FR03 y FR04         |
+| **4\. Tasa de adherencia a la intervención**             | 100 × pacientes en intervención que cumplen la dosis ÷ total de pacientes en intervención de esa semana. Dosis: más de 2 sesiones realizadas y ≥30 minutos acumulados en la semana. En intervención: semana ISO comprendida entre la primera y la última sesión registradas del paciente.                                                                  | Fecha, hora de inicio y de fin                                  | FR03 y FR04         |
 | **5\. Puntaje cognitivo promedio (MMSE)**                | Promedio del último MMSE válido de cada paciente hasta el corte, dentro del periodo declarado. Variación: promedio de (último − primer MMSE válido) en pacientes con dos evaluaciones distintas.                                                     | MMSE total; fecha                                               | FR07                |
 | **6\. Tiempo promedio de respuesta emocional**           | Promedio de minutos hasta la primera respuesta positiva en sesiones musicales con respuesta y latencia válidas. % sin respuesta: 100 × observaciones válidas sin respuesta ÷ observaciones musicales con respuesta registrada o ausencia confirmada. | Hora de inicio de la música; minutos hasta la primera respuesta | FR03                |
 | **7\. Reducción promedio de episodios de agitación**     | Para cada paciente: tasa del trimestre inicial − tasa del último trimestre comparable. Cada tasa es episodios ÷ turnos observados con conteo válido. Promediar las diferencias de los pacientes con ambos trimestres.                                | Número de episodios de agitación por turno                      | FR08                |
@@ -229,7 +229,7 @@ Estas reglas definen los criterios de registro y comparación de los indicadores
 | **Qué mide**        | Cuánto baja en promedio la agitación entre la línea base y el seguimiento, y qué porcentaje de pacientes mejora lo suficiente.                                               |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Fórmula**         | Promedio de (CMAI basal − seguimiento) por paciente con par válido. Respondedores: 100 × pacientes con reducción ≥6 puntos ÷ pacientes con par válido.                       |
-| **Campos**          | CMAI total y por grupo de conductas, fechas de evaluación, tipo de intervención, dosis recibida (KPI 4).                                                                     |
+| **Campos**          | CMAI total, fechas de evaluación, tipo de intervención, dosis recibida (KPI 4).                                                                     |
 | **Referencia**      | METRIcAL dimensionó su muestra para detectar una reducción de 6 puntos. La línea base de su piloto fue 60,98 (DE 15,37).                                                     |
 | **Evidencia**       | La revisión Cochrane de 2025 no encontró un efecto promedio sobre la agitación. El reporte presenta el cambio observado y el número de pacientes con resultados comparables. |
 | **Limitación**      | El CMAI mide frecuencia, no episodios (los episodios se miden en el KPI 7). El proyecto usa siempre la ventana de 1 semana para poder comparar.                              |
@@ -248,11 +248,13 @@ Estas reglas definen los criterios de registro y comparación de los indicadores
 
 ### KPI 4. Tasa de adherencia a la intervención
 
-| **Qué mide**        | Qué porcentaje de los pacientes recibe la intervención con la frecuencia y la duración esperadas.                                                                                   |
+| **Qué mide**        | Qué porcentaje de los pacientes recibe la intervención con la frecuencia y la duración esperadas durante las semanas en que está en intervención.                                                                                   |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Fórmula**         | 100 × pacientes en intervención que cumplen la dosis ÷ total de pacientes en intervención de esa semana. Dosis: más de 2 sesiones realizadas y ≥30 minutos acumulados en la semana. |
+| **Fórmula**         | 100 × pacientes en intervención que cumplen la dosis ÷ total de pacientes en intervención de esa semana. Dosis: más de 2 sesiones realizadas y ≥30 minutos acumulados en la semana. En intervención: semana ISO comprendida entre la primera y la última sesión registradas del paciente. |
 | **Campos**          | Código del paciente, fecha, hora de inicio, hora de fin, tipo de actividad.                                                                                                         |
+| **En intervención** | Un paciente está en intervención en una semana ISO si esa semana queda entre la semana de su primera sesión y la de su última sesión registradas, ambas incluidas. El OLTP no guarda la vigencia de la intervención; se deduce de las sesiones. |
 | **Para qué**        | Contextualiza los KPIs 2 y 3: sin conocer la dosis no se puede atribuir un cambio a la intervención. Permite comparar a quienes recibieron poca y mucha música.                     |
+| **Limitación**      | Un paciente sin ninguna sesión no entra en el denominador. Las semanas sin sesión dentro de su periodo en intervención cuentan como «no cumple». La intervención y el cuidador de esas semanas son los de la sesión más reciente del paciente. |
 | **Ficha de origen** | FR03 y FR04                                                                                                                                                                         |
 
 ### KPI 5. Puntaje cognitivo promedio (MMSE)
@@ -333,7 +335,7 @@ Grano por proceso
 | **Proceso**             | **Qué representa cada fila**                       | **Indicadores**         |
 | ----------------------- | -------------------------------------------------- | ----------------------- |
 | Sesiones                | Una participación de un paciente en una sesión.    | K1, K6 y datos para K4. |
-| Adherencia              | Un paciente inscrito por semana elegible.          | K4.                     |
+| Adherencia              | Un paciente en intervención por semana (de su primera a su última sesión).          | K4.                     |
 | Evaluaciones periódicas | Un puntaje por paciente, instrumento y evaluación. | K2, K3 y K5.            |
 | Agitación por turno     | Un paciente por turno asistencial observado.       | K7.                     |
 
@@ -347,6 +349,8 @@ Las figuras 1 a 4 presentan el grano, las dimensiones y las medidas para el aná
 
 ![Diagrama radial de Adherencia a la intervención. Los ejes muestran las dimensiones y niveles; el cuadro inferior lista las medidas.](images/image3.png)
 
+> **Nota de adaptación al OLTP.** En la figura, «Programa» corresponde al tipo de actividad de la intervención (y a su modalidad) y «Asignado», al responsable de las sesiones del paciente; el OLTP no guarda programa ni asignación. «Semana» se refiere a las semanas en intervención de cada paciente.
+
 **Figura 3.** Análisis dimensional de evaluaciones periódicas
 
 ![Diagrama radial de Evaluaciones periódicas. Los ejes muestran las dimensiones y niveles; el cuadro inferior lista las medidas.](images/image4.png)
@@ -359,16 +363,16 @@ Las figuras 1 a 4 presentan el grano, las dimensiones y las medidas para el aná
 
 Los formularios identifican su procedencia y los datos que alimentan la hoja de gestión. Para las evaluaciones clínicas se registran los puntajes mediante fichas de transcripción. La aplicación de los ítems se realiza con la versión autorizada de cada escala.
 
-> **Adaptación al OLTP (26/11/2026).** Los formularios FR01, FR02, FR03 y FR05 a FR08 se adaptaron a lo que almacena el OLTP `BD_Musicoterapia_Alzheimer`: cada campo corresponde a una columna de la base y no se piden datos que la base no guarda. Cuando la versión anterior de un formulario y el OLTP diferían, prevalece el OLTP. El detalle de cada cambio está en `docs/Cambios_Hoja_Maestra_Adaptacion_OLTP.md`.
+> **Adaptación al OLTP (26/11/2026).** Los formularios FR01 a FR08 se adaptaron a lo que almacena el OLTP `BD_Musicoterapia_Alzheimer`: cada campo corresponde a una columna de la base y no se piden datos que la base no guarda. Cuando la versión anterior de un formulario y el OLTP diferían, prevalece el OLTP. El detalle de cada cambio está en `docs/Cambios_Hoja_Maestra_Adaptacion_OLTP.md`.
 >
-> **Pendiente de decisión (sin modificar).** FR04, el KPI 4 (adherencia), el reporte RP03 y la Figura 2 quedan como estaban: el OLTP no registra qué pacientes están «en intervención» cada semana, por lo que el denominador del KPI 4 no puede obtenerse de forma fiable (`docs/Verificacion_KPIs_OLTP.md`). Igual ocurre con «CMAI por grupo de conductas» en los campos del KPI 2, porque el OLTP guarda solo el puntaje total.
+> **Decisiones sobre K4 y K2 (26/11/2026).** El OLTP no registra qué pacientes están «en intervención» cada semana. Para el KPI 4 se adoptó como vigencia el periodo comprendido entre la primera y la última sesión registradas de cada paciente; por eso FR04 pasa a ser un resumen calculado a partir de FR03, y se ajustaron el KPI 4, el grano «Adherencia», la Figura 2 (con una nota) y el reporte RP03. Del KPI 2 se retiró «por grupo de conductas», porque el OLTP guarda solo el puntaje total del CMAI. Ver `docs/Verificacion_KPIs_OLTP.md`.
 
 | **Ficha** | **Dato que aporta** | **Indicador y reporte** |
 | --- | --- | --- |
 | FR01 · Perfil clínico y de visita | Código, sexo, fecha de ingreso, centro, y por visita: edad, educación, diagnóstico, estado cognitivo, síntomas, medicación y perfil genético, para caracterización y filtros. | Dimensión paciente · RP01–RP04 |
 | FR02 · Música utilizada | Sesión, paciente, lista y pistas reproducidas (orden, hora de inicio y de fin) para identificar la exposición musical. | Segmentación de K1 y K6 · RP01 |
 | FR03 · Diario de sesión | Experiencia registrada, actividad, participación y horas. La sección local añade inicio de música, respuesta observada con su tipo y puntaje breve de agitación. | K1, K6 y datos de origen de K4 · RP01 y RP03 |
-| FR04 · Control semanal | Total de pacientes en intervención, sesiones realizadas y minutos acumulados. | K4 · RP03 |
+| FR04 · Control semanal (calculado) | Pacientes en intervención, sesiones realizadas y minutos acumulados por semana, derivados de FR03. | K4 · RP03 |
 | FR05 · Registro CMAI | Puntaje total inicial y de seguimiento, fechas y ventana de observación. | K2 · RP02 |
 | FR06 · Registro CSDD | Puntaje total inicial y de seguimiento y fechas de evaluación. | K3 · RP02 |
 | FR07 · Registro MMSE | Puntaje total, paciente, fecha y visita clínica; registra también MoCA, CDR y GDS de la misma visita. | K5 · RP02 |
@@ -525,30 +529,24 @@ Ficha de elaboración propia basada en el criterio semanal del protocolo origina
 
 [Baker et al. (2019), HOMESIDE](https://pmc.ncbi.nlm.nih.gov/articles/PMC6886975/)
 
-Completar para cada paciente activo en el programa durante la semana. Incluir pacientes activos con ausencia de sesiones confirmada.
+> **Adaptado al OLTP.** FR04 deja de llenarse a mano: el OLTP no tiene una tabla de control semanal, así que la ficha es un resumen calculado a partir de los diarios FR03 de cada paciente. Dejan de registrarse: el programa, la vigencia y la cobertura del registro marcadas por una persona, la clasificación «indeterminada» y el responsable de la ficha. Un paciente está **en intervención** en una semana ISO si esa semana queda entre la semana de su primera sesión y la de su última sesión registradas, ambas incluidas.
 
-| **Campo**                         | **Registro**                                                   |
-| --------------------------------- | -------------------------------------------------------------- |
-| Paciente / programa / responsable | \_**\_**\_**\_**\__/ \_**\_**\_**\_**\__ / \_**\_**\_**\_**\__ |
-| Semana ISO y fechas               | Año \_**\_** Semana \_**\_** Del \_**/\_** al \_**/\_**        |
-| Vigencia en la semana             | ☐ En intervención ☐ Fuera de intervención                      |
-| Cobertura del registro            | ☐ Completa ☐ Insuficiente ☐ Cero sesiones confirmado           |
+El sistema genera una ficha por cada paciente y semana en intervención, con estos datos:
+
+| **Campo** | **Contenido calculado** |
+| --- | --- |
+| Paciente | Código de paciente |
+| Semana ISO y fechas | Año \_\_\_\_ Semana \_\_ Del \_\_/\_\_ al \_\_/\_\_ |
+| Total de sesiones / minutos | \_\_ sesiones realizadas / \_\_ minutos acumulados |
+| Clasificación semanal | Cumple / No cumple |
 
 | **Código de sesión** | **Fecha** | **Inicio** | **Fin** | **Minutos realizados** |
-| -------------------- | --------- | ---------- | ------- | ---------------------- |
-|                      |           |            |         |                        |
-|                      |           |            |         |                        |
-|                      |           |            |         |                        |
-|                      |           |            |         |                        |
-|                      |           |            |         |                        |
-|                      |           |            |         |                        |
+| --- | --- | --- | --- | --- |
+|  |  |  |  |  |
+|  |  |  |  |  |
+|  |  |  |  |  |
 
-| **Campo**                   | **Registro**                                               |
-| --------------------------- | ---------------------------------------------------------- |
-| Total de sesiones / minutos | \_**\_** sesiones realizadas / \_**\_** minutos acumulados |
-| Clasificación semanal       | ☐ Cumple ☐ No cumple ☐ Indeterminada                       |
-
-Cumple si realizó más de dos sesiones y acumuló al menos 30 minutos en la semana. La clasificación es indeterminada cuando la cobertura no permite aplicar la regla.
+Las filas salen de los diarios FR03 de la semana: son las participaciones completas o interrumpidas, y los minutos van desde el ingreso hasta la salida del paciente. Cumple si realizó más de dos sesiones y acumuló al menos 30 minutos en la semana. Una semana en intervención sin sesiones se clasifica «No cumple», con 0 sesiones y 0 minutos.
 
 ### **FR05 Resultado de agitación CMAI**
 
@@ -706,20 +704,19 @@ Baker et al. (2023), tabla 2. Fragmento publicado de MMSE al inicio y a los 90 d
 
 **Ejemplo con datos simulados | Semana 30 de 2024**
 
-Origen de los datos: FR03 y FR04. Filtros disponibles: paciente, semana, programa y responsable asignado.
+Origen de los datos: FR03 y FR04. Filtros disponibles: paciente, semana, actividad y responsable de las sesiones.
 
 | **Estado de los pacientes en intervención** | **Cantidad** |
 | ------------------------------------------- | ------------ |
 | Cumple la dosis semanal                     | 15           |
 | No cumple la dosis semanal                  | 5            |
-| Cobertura insuficiente                      | 0            |
 | Total en intervención                       | 20           |
 
 **K4 · Adherencia semanal**
 
 15 pacientes que cumplen ÷ 20 pacientes en intervención = 75,0 %.
 
-Para clasificar el cumplimiento, FR04 consolida por paciente las sesiones realizadas y los minutos de esa semana. El criterio de este proyecto es más de dos sesiones y al menos 30 minutos acumulados. Cuando una semana contiene casos indeterminados se presentan por separado.
+Para clasificar el cumplimiento, FR04 consolida por paciente las sesiones realizadas y los minutos de esa semana. El criterio de este proyecto es más de dos sesiones y al menos 30 minutos acumulados. Un paciente está en intervención en la semana si esa semana queda entre su primera y su última sesión registradas; una semana sin sesiones cuenta como «no cumple».
 
 Antecedente publicado de reporte de adherencia. [Resultados HOMESIDE (Baker et al., 2023)](https://pmc.ncbi.nlm.nih.gov/articles/PMC10725050/)
 
