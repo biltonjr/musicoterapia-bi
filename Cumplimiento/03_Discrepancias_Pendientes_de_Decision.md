@@ -1,6 +1,23 @@
 # Discrepancias entre la Hoja Maestra y el OLTP: pendientes de tu decisión
 
-La hoja maestra manda. Todo lo de abajo difiere de ella (o ella no lo prevé) y **no he modificado nada en el OLTP**. Para cada punto propongo una acción; dime cuál tomar. Prioridad: **Alta** = bloquea un KPI o contradice la hoja maestra de forma directa · **Media** = formulario o campo incompleto · **Baja** = limpieza.
+> **Estado al 2026-11-26: las 25 discrepancias están resueltas.** El resto del archivo se conserva como estaba al redactarse la revisión (hoja maestra anterior, commit `b7bec70`, y OLTP sin modificar). Cómo se resolvió cada una:
+>
+> | # | Resolución | Dónde |
+> |---|---|---|
+> | D-01, D-03 a D-12, D-15 | Se prioriza el OLTP: se retiraron o adaptaron los campos de los formularios y los textos de 4.2 (también los de otras secciones) | [`Cambios_Hoja_Maestra_Adaptacion_OLTP.md`](../docs/Cambios_Hoja_Maestra_Adaptacion_OLTP.md) |
+> | D-02, D-16 | FR04 pasa a resumen calculado de FR03; K4 con la opción C (en intervención = de la primera a la última sesión) | ídem y [`Verificacion_KPIs_OLTP.md`](../docs/Verificacion_KPIs_OLTP.md) |
+> | D-13, D-14 | Se acepta la cadencia de la visita clínica para el MMSE y la ventana de 8 días calendario del CMAI; la hoja maestra se ajustó | Cambios_Hoja_Maestra (4.2.4, 4.2.7) |
+> | D-17, D-19, D-21 | Se aceptan y se documentan en la hoja maestra (perfil genético como dato sensible, red de 36 centros, campos adicionales) | Cambios_Hoja_Maestra |
+> | D-18 | Se documenta la marca «escenario» en 4.1, 4.2.1, 4.2.7 y 4.5 | [`Cambios_OLTP_D18_D25.md`](../docs/Cambios_OLTP_D18_D25.md) |
+> | D-20 | Criterios de inclusión definidos en 4.1 (Alzheimer, primer CDR válido entre 0,5 y 2, edad ≥ 60); se aplican como marca en el datamart. Incluidos: 19 295 de 22 651 | Cambios_OLTP_D18_D25 |
+> | D-22 | Datos regenerados (ausencias, interrupciones, puntajes no evaluables, turnos parciales, respuesta independiente de la experiencia) | ídem; scripts en [`sql/cambios_oltp/`](../sql/cambios_oltp/) |
+> | D-23 | 10 CHECK de dominio y de reglas, una restricción UNIQUE y 25 índices en claves foráneas | ídem |
+> | D-24 | Géneros unidos (51 → 46) y 4 canciones repetidas de la lista 32 retiradas. Quedan sin tocar géneros parecidos fuera del hallazgo y 17 430 exposiciones fuera de la lista de la sesión (música a petición) | ídem |
+> | D-25 | Columnas `fecha_registro`, `fecha_modificacion` y `ficha_origen` en ocho tablas | ídem |
+>
+> Queda abierto, fuera de las 25: `estado_seguimiento` sigue en `ACTIVO` para todos los pacientes aunque todos tienen fecha de salida del programa (lo señalaba D-16).
+
+Todo lo de abajo difiere de la hoja maestra anterior (o ella no lo preveía). Para cada punto se proponía una acción. Prioridad: **Alta** = bloquea un KPI o contradice la hoja maestra de forma directa · **Media** = formulario o campo incompleto · **Baja** = limpieza.
 Ítems del checklist entre paréntesis (`01_Checklist_Cumplimiento.md`); cifras en `04_Evidencia_Datos.md`.
 
 ## Resumen: lo que necesito que decidas primero

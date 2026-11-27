@@ -1,6 +1,6 @@
 # Cambios en la hoja maestra por la adaptación al OLTP
 
-**Fecha:** 2026-11-26 · **Archivo modificado:** `BASE_Informe_Inteligencia_de_Negocios_Alzheimer/BASE_Informe_Inteligencia_de_Negocios_Alzheimer.md` · **OLTP:** `BD_Musicoterapia_Alzheimer` (sin ningún cambio).
+**Fecha:** 2026-11-26 · **Archivo modificado:** `BASE_Informe_Inteligencia_de_Negocios_Alzheimer/BASE_Informe_Inteligencia_de_Negocios_Alzheimer.md` · **OLTP:** `BD_Musicoterapia_Alzheimer` (sin cambios hasta la tercera tanda; modificado después por D-22 a D-25, ver la cuarta tanda y [`Cambios_OLTP_D18_D25.md`](Cambios_OLTP_D18_D25.md)).
 
 ## Decisión que originó los cambios
 
@@ -74,7 +74,7 @@ La sección A (paciente) se registra una vez; las B a F, en cada visita. El tít
 | Clasificación «indeterminada» | Solo «Cumple» / «No cumple»; una semana en intervención sin sesiones es «No cumple» | — |
 | Minutos realizados escritos | Minutos desde el ingreso hasta la salida del paciente | `participacion_sesion.fecha_hora_ingreso_paciente`, `fecha_hora_salida_paciente` |
 
-Efecto en K4: con esta definición el valor de prueba es 9,2 % (68 527 de 747 483 paciente-semanas); ver [`Verificacion_KPIs_OLTP.md`](Verificacion_KPIs_OLTP.md). Las semanas sin sesión toman la actividad y el responsable de la sesión más reciente para conservar los cortes por Intervención y Cuidador.
+Efecto en K4: con esta definición el valor de prueba era 9,2 % (68 527 de 747 483 paciente-semanas) y, tras regenerar los datos (D-22), es 9,06 % (64 366 de 710 378); ver [`Verificacion_KPIs_OLTP.md`](Verificacion_KPIs_OLTP.md). Las semanas sin sesión toman la actividad y el responsable de la sesión más reciente para conservar los cortes por Intervención y Cuidador.
 
 ### FR05 CMAI y FR06 CSDD
 
@@ -104,28 +104,28 @@ La periodicidad de tres meses se conserva: los datos la cumplen para el CMAI y e
 
 ## Consecuencias que conviene tener presentes
 
-- **K4 bajo por construcción.** Con la opción C y los datos actuales K4 es 9,2 %: cada paciente tiene unas 12 sesiones en unas 32 semanas y la dosis exige 3 en la misma semana.
+- **K4 bajo por construcción.** Con la opción C y los datos actuales K4 es 9,06 % (9,2 % antes de D-22): cada paciente tiene unas 12 sesiones en unas 32 semanas y la dosis exige 3 en la misma semana.
 
 - **Sin preferencias musicales.** Ya no hay dónde registrar la música preferida ni evitada de cada paciente. La hoja maestra señalaba como vacío de la literatura la falta de comparación entre música preferida y no preferida; con el OLTP actual esa comparación no podrá hacerse. Los KPI no la usan: K1 y K6 se segmentan por género, época, artista y lista, que sí existen.
 - **Perfil genético en el formulario.** El OLTP guarda APOE de 20 040 pacientes y ahora FR01 lo recoge, marcado como dato sensible. Se puede retirar de FR01 si prefieres no recogerlo.
-- **Marca «escenario»** (`HIBRIDO` / `SINTETICO_IA`) y 36 centros: el primero no se captura en formularios (es una marca interna del OLTP); el segundo se recoge en FR01 como «centro de atención».
-- **Trazabilidad.** El OLTP identifica al responsable de cada registro pero no guarda la fecha y hora de captura ni la ficha de origen; por eso el texto de 4.7 se redujo a «identifica al responsable».
+- **Marca «escenario»** (`HIBRIDO` / `SINTETICO_IA`) y 36 centros: el primero no se captura en formularios (es una marca interna del OLTP; documentada en 4.1 desde la cuarta tanda); el segundo se recoge en FR01 como «centro de atención».
+- **Trazabilidad.** Cuando se hizo la primera adaptación el OLTP identificaba al responsable pero no guardaba la fecha y hora de captura ni la ficha de origen, y el texto de 4.7 se redujo a «identifica al responsable». Con D-25 esas columnas existen y el texto volvió a mencionarlas (cuarta tanda).
 - **«Sesión realizada».** Con la nueva «participación», una sesión realizada es una participación completa o interrumpida; la ausente no cuenta. Aplica al calcular K4 y a FR04.
 
-## Textos de otras secciones que difieren del OLTP y no se propagaron
+## Textos de otras secciones que diferían del OLTP
 
-La indicación fue adaptar los formularios, así que estas secciones quedan como estaban y la nota de 4.2 avisa de que prevalecen los formularios:
+En las dos primeras tandas estas secciones quedaron como estaban y la nota de 4.2 avisaba de que prevalecían los formularios. **Se propagaron en la cuarta tanda** (ver abajo); la tabla queda como registro de lo que difería:
 
-| Sección | Texto que difiere |
-|---|---|
-| 4.2.1 | CIE-10, BIMS, enfermedades previas, tabaquismo, Gold-MSI, historia y preferencias musicales, educación por categorías, medicación por tipo |
-| 4.2.3 | Observación directa con OERS, ABMI y MPES; «cumplimiento del protocolo» |
-| 4.2.4 | NPI-Q, PAS, MDS, QoL-AD, MADRS y Lawton (el OLTP no tiene esas escalas) |
-| 4.2.7, reglas 3 y 4; texto previo a 4.2.5 | MMSE cada 3 meses; ventana de 1 semana (el OLTP usa 8 días calendario) |
-| 4.3, KPI 3 y KPI 5 («Limitación») | «En el proyecto, cada 3 meses» aplicado al MMSE |
-| 4.5 (dimensión Cuidador) | Atributo «Asignado» del cuidador (el OLTP no guarda asignación; el responsable sale de las sesiones). Las notas de las Figuras 2, 3 y 4 ya lo aclaran |
-| Título y 4.1 | «Un centro geriátrico» (el OLTP tiene 36) |
-| 4.8, RP01 | «Sesiones con y sin música» (todas las sesiones del OLTP tienen música) |
+| Sección | Texto que difería | Estado |
+|---|---|---|
+| 4.2.1 | CIE-10, BIMS, enfermedades previas, tabaquismo, Gold-MSI, historia y preferencias musicales, educación por categorías, medicación por tipo | Propagado |
+| 4.2.3 | Observación directa con OERS, ABMI y MPES; «cumplimiento del protocolo» | Propagado |
+| 4.2.4 | NPI-Q, PAS, MDS, QoL-AD, MADRS y Lawton (el OLTP no tiene esas escalas) | Propagado |
+| 4.2.7, reglas 3 y 4; texto previo a 4.2.5 | MMSE cada 3 meses; ventana de 1 semana (el OLTP usa 8 días calendario) | Propagado |
+| 4.3, KPI 3 y KPI 5 («Limitación») | «En el proyecto, cada 3 meses» aplicado al MMSE | KPI 5 y la ventana del KPI 3 propagados; ver nota |
+| 4.5 (dimensión Cuidador) | Atributo «Asignado» del cuidador | La fila de 4.5 ya no lo menciona; solo quedan las notas de las Figuras 2 a 4 |
+| Título y 4.1 | «Un centro geriátrico» (el OLTP tiene 36) | Propagado («una red de centros geriátricos») |
+| 4.8, RP01 | «Sesiones con y sin música» (todas las sesiones del OLTP tienen música) | Propagado |
 
 El archivo `BASE_Informe_Inteligencia_de_Negocios_Alzheimer.docx` **no se modificó**: queda con la versión anterior y ya no coincide con el `.md`.
 
@@ -156,13 +156,34 @@ Reglas de vínculo adoptadas (se construyen en el datamart):
 
 | KPI y dimensión | Regla | Peso | Sin vínculo |
 |---|---|---|---|
-| K2 y K3 × Música | Sesiones del paciente entre la evaluación basal y la evaluación considerada | Pistas del género, artista o época ÷ pistas de las sesiones | Ninguno (100 % de los 22 651 pares) |
-| K2 y K3 × Cuidador | Responsables de esas sesiones | Sesiones del responsable ÷ sesiones del periodo | Ninguno |
-| K5 × Intervención | Sesiones acumuladas hasta la fecha del MMSE | Sesiones de la actividad ÷ sesiones acumuladas | 3,4 % del último MMSE de cada paciente → «Sin exposición previa» |
-| K7 × Música | Sesiones del paciente en el mismo trimestre | Pistas del género, artista o época ÷ pistas del trimestre | 2,0 % de los paciente-trimestres → «Sin exposición documentada» |
+| K2 y K3 × Música | Sesiones del paciente entre la evaluación basal y la evaluación considerada | Pistas del género, artista o época ÷ pistas de las sesiones | Ninguno (100 % de los 22 651 pares con los datos originales). **Tras D-22:** 3,2 % de los pares sin sesiones → «Sin exposición documentada» |
+| K2 y K3 × Cuidador | Responsables de esas sesiones | Sesiones del responsable ÷ sesiones del periodo | Ninguno. **Tras D-22:** 3,2 % → «Sin responsable documentado» |
+| K5 × Intervención | Sesiones acumuladas hasta la fecha del MMSE | Sesiones de la actividad ÷ sesiones acumuladas | 3,4 % del último MMSE de cada paciente → «Sin exposición previa» (tras D-22: 6,6 %) |
+| K7 × Música | Sesiones del paciente en el mismo trimestre | Pistas del género, artista o época ÷ pistas del trimestre | 2,0 % de los paciente-trimestres → «Sin exposición documentada» (tras D-22: 6,5 %) |
 
-No se propagaron los porcentajes a la hoja maestra (son resultados de prueba, no parte de la especificación). El `.docx` sigue sin actualizar y las imágenes originales de las Figuras 3 y 4 quedan solo en el historial de git. Las figuras se regeneraron sobre las originales (mismos ejes, etiquetas y colores); no se rehízo su diseño.
+No se propagaron los porcentajes a la hoja maestra (son resultados de prueba, no parte de la especificación); lo que sí cambió en la hoja maestra fue la columna «Sin vínculo» de K2 y K3, que ya no dice «Ninguno». El `.docx` sigue sin actualizar y las imágenes originales de las Figuras 3 y 4 quedan solo en el historial de git. Las figuras se regeneraron sobre las originales (mismos ejes, etiquetas y colores); no se rehízo su diseño.
+
+## Decisiones D-18 a D-25 y propagación del texto (cuarta tanda, 2026-11-26)
+
+El usuario resolvió las discrepancias abiertas y pidió propagar el texto que faltaba. Esta tanda **sí cambia el OLTP** (con respaldo previo): detalle, scripts y cifras en [`Cambios_OLTP_D18_D25.md`](Cambios_OLTP_D18_D25.md).
+
+| Dónde | Cambio |
+|---|---|
+| Título, 4.1 («Alcance») | «Una red de centros geriátricos» (36 centros); cada visita identifica su centro y los indicadores pueden cortarse por centro |
+| 4.1 («Criterios de inclusión») | D-20: Alzheimer en alguna visita, primer CDR válido entre 0,5 y 2, edad ≥ 60 en la primera visita; el datamart marca «Incluido / Excluido» y los reportes muestran por defecto solo a los incluidos |
+| 4.1 («Escenario del registro»), 4.2.1, 4.2.7 regla 7, 4.5 | D-18: marca `escenario` documentada como atributo interno del paciente |
+| 4.2 (nota), 4.2.1 a 4.2.4 | Reescritas con los campos que guarda el OLTP: se retiran CIE-10, BIMS, enfermedades previas, tabaquismo, Gold-MSI, preferencias musicales, OERS, ABMI, MPES, NPI-Q, PAS, MDS, QoL-AD, MADRS y Lawton; se agregan centro, estado civil y residencia, síntomas, perfil genético, lista de reproducción, valencia y activación, participación, respuesta emocional observada, MoCA, CDR y GDS. La 4.2.5 queda como calendario de los estudios de origen |
+| 4.2.2 | «Género de un catálogo normalizado, sin géneros duplicados» (D-24); las pistas pueden no pertenecer a la lista de la sesión (música a petición) |
+| 4.2.4 (nota final) y 4.2.7 reglas 3 y 4 | CMAI y CSDD cada 90 días; MMSE, MoCA, CDR y GDS en las visitas clínicas; ventana del CMAI de 8 días calendario. Se agrega el estado del puntaje (válido, no evaluable, no consta) |
+| 4.2.6 | Puntaje breve de agitación: un total de 0 a 16, antes y después, que puede quedar vacío |
+| 4.2.7, reglas 6 a 9 | Nuevas: criterios de inclusión, marca de escenario, estado de cada dato (D-22) y trazabilidad automática (D-25) |
+| 4.3, KPI 3 y KPI 5 | «Limitación»: ventana de una semana (8 días calendario) y MMSE en cada visita clínica con intervalo variable |
+| 4.5, matriz y reglas | Dimensión Paciente con centro, escenario y marca de inclusión; Intervención con escucha, canto, estimulación sensorial y modalidad (antes «música personalizada… otra»); «Sin vínculo» de K2 y K3 pasa a los miembros «Sin exposición documentada» y «Sin responsable documentado» |
+| 4.7 | Nota «Cambios en el OLTP» y frase final de trazabilidad con fecha y hora de captura, fecha de modificación y ficha de origen (D-25) |
+| 4.8, RP01 | «Las 40 sesiones con experiencia registrada son sesiones con música» |
+
+El `.docx` sigue sin actualizar.
 
 ## Efecto sobre la revisión de cumplimiento
 
-Los archivos de `Cumplimiento/` se redactaron contra la hoja maestra anterior (commit `b7bec70`) y quedan como registro de ese momento. Varias discrepancias de `03_Discrepancias_Pendientes_de_Decision.md` quedan resueltas por estas decisiones (D-01 a D-17, D-19 y D-21; el texto de otras secciones sigue sin propagar, ver arriba). Siguen abiertas D-18 (pacientes sintéticos), D-20 (población) y las de calidad de datos D-22 a D-25.
+Los archivos de `Cumplimiento/` se redactaron contra la hoja maestra anterior (commit `b7bec70`) y quedan como registro de ese momento; cada discrepancia de `03_Discrepancias_Pendientes_de_Decision.md` lleva ahora su estado. Con esta tanda las discrepancias D-01 a D-25 quedan resueltas.

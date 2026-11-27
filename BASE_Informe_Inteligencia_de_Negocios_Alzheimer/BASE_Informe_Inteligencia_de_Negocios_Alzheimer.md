@@ -1,6 +1,6 @@
 **EXPERIENCIA CURRICULAR DE INTELIGENCIA DE NEGOCIOS**
 
-**ESTIMULACIÓN MUSICAL Y SENSORIAL PERSONALIZADA PARA MEJORAR EL ESTADO DE ÁNIMO Y REDUCIR LA AGITACIÓN EN ADULTOS MAYORES CON ALZHEIMER LEVE A MODERADO: SISTEMA DE INTELIGENCIA DE NEGOCIOS PARA UN CENTRO GERIÁTRICO, 2022–2024**
+**ESTIMULACIÓN MUSICAL Y SENSORIAL PERSONALIZADA PARA MEJORAR EL ESTADO DE ÁNIMO Y REDUCIR LA AGITACIÓN EN ADULTOS MAYORES CON ALZHEIMER LEVE A MODERADO: SISTEMA DE INTELIGENCIA DE NEGOCIOS PARA UNA RED DE CENTROS GERIÁTRICOS, 2022–2024**
 
 **UNIVERSIDAD NACIONAL DE TRUJILLO**
 
@@ -97,7 +97,7 @@ A pesar de lo anterior, persisten vacíos importantes que limitan su aplicación
 - Los autores atribuyen parte de los resultados nulos a la implementación: dificultad para identificar la música preferida y para registrar las sesiones.
 - No hay datos por sesión disponibles: Los ensayos grandes no comparten datos individuales.
 
-Como el efecto promedio es pequeño y la evidencia es mixta, el proyecto no asume que la intervención funciona. Pregunta en qué medida mejora el ánimo y reduce la agitación en adultos mayores con Alzheimer leve a moderado en un centro geriátrico (2022–2024), y qué tipo de intervención y de música produce la mayor respuesta en cada perfil de paciente.
+Como el efecto promedio es pequeño y la evidencia es mixta, el proyecto no asume que la intervención funciona. Pregunta en qué medida mejora el ánimo y reduce la agitación en adultos mayores con Alzheimer leve a moderado en una red de centros geriátricos (2022–2024), y qué tipo de intervención y de música produce la mayor respuesta en cada perfil de paciente.
 
 ## 2.1. La necesidad de un sistema de BI
 
@@ -111,62 +111,78 @@ El levantamiento de información se basa en la revisión documental de HOMESIDE,
 
 El capítulo relaciona los datos de entrada con la hoja de gestión. Los formularios establecen qué se registra y quién lo registra. Los reportes presentan los indicadores, sus denominadores y los filtros que corresponden a cada consulta.
 
+**Alcance.** El sistema atiende a una red de centros de atención geriátrica (36 en los datos actuales). Cada visita clínica identifica su centro, y los indicadores pueden segmentarse por centro además de por paciente, tiempo, música, intervención y cuidador.
+
+**Criterios de inclusión.** Para que los indicadores describan a la población del título (adultos mayores con Alzheimer leve a moderado), un paciente se incluye en el análisis cuando cumple los tres criterios siguientes, evaluados con sus datos basales:
+
+1. Tiene un diagnóstico de Alzheimer registrado en alguna visita.
+2. Su primer CDR válido está entre 0,5 y 2 (0,5 dudoso o muy leve; 1 leve; 2 moderado). Un CDR de 0 (sin deterioro) o de 3 (grave) lo excluye. Si no tiene ningún CDR válido, no cumple, porque no puede verificarse la gravedad.
+3. Tiene 60 años o más en su primera visita.
+
+El incumplimiento no borra registros: el datamart marca a cada paciente como «Incluido» o «Excluido» (con el criterio que no cumple) y los reportes muestran por defecto solo a los incluidos, con un filtro para ver a todos. Un CDR de 3 en una evaluación posterior no excluye al paciente: refleja la progresión de la enfermedad.
+
+**Escenario del registro.** Cada paciente del OLTP lleva la marca «escenario»: SINTETICO_IA (datos generados con inteligencia artificial) o HIBRIDO (el resto de los registros). Es una marca interna que no se captura en ningún formulario. Los indicadores incluyen ambos escenarios; el datamart la conserva como atributo de la dimensión Paciente para comparar un escenario con otro o para excluir uno. Los resultados deben leerse sabiendo que parte de los pacientes son sintéticos.
+
 ### 4.2 Lista de requerimientos
 
 Los requerimientos de información se organizan por paciente, música, sesión y evaluación periódica. Las tablas identifican el origen de cada campo y el rol responsable de registrarlo. Los formularios correspondientes se presentan en la sección 4.7.
 
-> **Nota de adaptación al OLTP (26/11/2026).** Las tablas 4.2.1 a 4.2.7 conservan los requerimientos tal como surgieron de la revisión documental. Los formularios de la sección 4.7 se adaptaron para registrar solo lo que almacena el OLTP `BD_Musicoterapia_Alzheimer`; cuando difieren de estas tablas, prevalecen los formularios de 4.7. Ver `docs/Cambios_Hoja_Maestra_Adaptacion_OLTP.md`.
+> **Nota de adaptación al OLTP (26/11/2026).** Las tablas 4.2.1 a 4.2.4, 4.2.6 y 4.2.7 se ajustaron a los datos que almacena el OLTP `BD_Musicoterapia_Alzheimer` y coinciden con los formularios de la sección 4.7. La tabla 4.2.5 describe los calendarios de los estudios de referencia y no cambia. Ver `docs/Cambios_Hoja_Maestra_Adaptacion_OLTP.md`.
 
 ## 4.2.1 Datos del paciente
 
-| **Campo**                         | **Valores o escala**                                                                                          | **Origen**                                                                                    | **Quién registra** |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------ |
-| Código del paciente               | Código anonimizado, sin nombre ni documento                                                                   | METRIcAL (solo código de estudio)                                                             | Administración     |
-| Edad y sexo                       | Número; categoría                                                                                             | ALMUTH, HOMESIDE                                                                              | Personal           |
-| Diagnóstico                       | Código CIE-10                                                                                                 | HOMESIDE, METRIcAL (MDS)                                                                      | Personal clínico   |
-| Etapa o gravedad                  | CDR; puntaje MMSE; BIMS                                                                                       | MIDDEL; METRIcAL (BIMS)                                                                       | Personal clínico   |
-| Nivel educativo                   | Categorías                                                                                                    | ALMUTH                                                                                        | Personal           |
-| Medicación                        | Antipsicóticos, antidepresivos y ansiolíticos (sí o no por tipo)                                              | METRIcAL, ALMUTH                                                                              | Personal clínico   |
-| Enfermedades previas y tabaquismo | Texto o categorías                                                                                            | ALMUTH                                                                                        | Personal           |
-| Habilidad musical autorreferida   | Puntaje Gold-MSI                                                                                              | ALMUTH                                                                                        | Paciente o familia |
-| Historia y preferencias musicales | Lugar de nacimiento, dónde vivió de adolescente y de joven, instrumento o coro, géneros y artistas preferidos | Music Care; Gerdner 2012 (descripción general); METRIcAL (evaluación definida por el usuario) | Familia y personal |
+| **Campo**                     | **Valores o escala**                                                                                         | **Origen**                    | **Quién registra** |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------- | ------------------ |
+| Código del paciente           | Código anonimizado, sin nombre ni documento                                                                  | METRIcAL (solo código de estudio) | Administración |
+| Edad y sexo                   | Edad en cada visita; sexo (femenino, masculino, no especificado)                                             | ALMUTH, HOMESIDE              | Personal           |
+| Centro de atención            | Centro donde se atiende al paciente en la visita                                                             | OLTP                          | Administración     |
+| Diagnóstico                   | Diagnóstico de Alzheimer (sí o no), su papel (principal o contribuyente) y fecha del diagnóstico             | HOMESIDE, METRIcAL (MDS)      | Personal clínico   |
+| Etapa o gravedad              | Estado cognitivo (deterioro leve o demencia); CDR (0; 0,5; 1; 2; 3); puntaje MMSE; MoCA (0 a 30); GDS (0 a 15) | MIDDEL; ALMUTH (GDS); OLTP (MoCA) | Personal clínico |
+| Nivel educativo               | Años de educación completados                                                                                | ALMUTH                        | Personal           |
+| Estado civil y residencia     | Estado civil (casado, viudo, divorciado, separado, soltero); residencia (domicilio propio o residencia asistida) | OLTP                      | Personal           |
+| Síntomas de la visita         | Agitación, apatía, ansiedad y depresión, con severidad (leve, moderada o grave)                              | OLTP                          | Personal clínico   |
+| Medicación                    | Fármacos que toma en la visita (lista del catálogo, sin clase terapéutica)                                   | METRIcAL, ALMUTH              | Personal clínico   |
+| Perfil genético               | Genotipo APOE y cantidad de alelos e4 (dato sensible)                                                        | OLTP                          | Personal clínico   |
+| Escenario del registro        | HIBRIDO o SINTETICO_IA; marca interna del OLTP que no se captura en formularios (ver 4.1)                    | OLTP                          | Sistema            |
 
 ## 4.2.2 Música y estímulo
 
-| **Campo**                           | **Valores o escala**                                                       | **Origen**                                      | **Quién registra**    |
-| ----------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------- | --------------------- |
-| Artista, álbum, título              | Texto                                                                      | METRIcAL (metadatos del iPod)                   | Personal              |
-| Duración y número de reproducciones | Minutos; entero                                                            | METRIcAL                                        | Automático o personal |
-| Género                              | Categoría                                                                  | METRIcAL                                        | Personal              |
-| Época de la música                  | Década o periodo                                                           | Campo complementario del proyecto               | Personal              |
-| Tipo de actividad o intervención    | Escucha musical, canto, estimulación sensorial u otra actividad registrada | HOMESIDE ("tipos de actividad"); ALMUTH (canto) | Personal              |
+| **Campo**                           | **Valores o escala**                                                                 | **Origen**                                      | **Quién registra**    |
+| ----------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------- | --------------------- |
+| Artista, álbum, título              | Texto                                                                                | METRIcAL (metadatos del iPod)                   | Personal              |
+| Hora de inicio y de fin de la pista | Fecha y hora; la duración y el número de reproducciones se calculan                  | METRIcAL                                        | Automático o personal |
+| Lista de reproducción               | Lista usada en la sesión y orden de las pistas. Las pistas reproducidas pueden no estar en la lista (música a petición) | METRIcAL | Personal |
+| Género                              | Categoría de un catálogo normalizado, sin géneros duplicados                         | METRIcAL                                        | Personal              |
+| Época de la música                  | Año de publicación; se agrupa por década                                             | Campo complementario del proyecto               | Personal              |
+| Valencia, activación y letra        | Valencia y activación (valores numéricos del catálogo); si la pista tiene letra      | OLTP                                            | Personal              |
+| Tipo de actividad o intervención    | Escucha musical, canto o estimulación sensorial                                      | HOMESIDE ("tipos de actividad"); ALMUTH (canto) | Personal              |
 
 ## 4.2.3 Registro de sesión por participante
 
-| **Campo**                                                              | **Valores o escala**                                                                              | **Origen**       | **Quién registra**   |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------- | -------------------- |
-| Fecha, hora de inicio y hora de fin                                    | Fecha; hora                                                                                       | HOMESIDE         | Cuidador o personal  |
-| Experiencia durante la sesión                                          | Negativa, neutra, positiva, no sabe                                                               | HOMESIDE         | Cuidador o personal  |
-| Efecto durante el resto del día                                        | Negativo, neutro, positivo, no sabe                                                               | HOMESIDE         | Cuidador o personal  |
-| Comentarios                                                            | Texto libre                                                                                       | HOMESIDE         | Cuidador o personal  |
-| Asistencia y cumplimiento del protocolo                                | Asistencia por sesión y registro complementario de cumplimiento del protocolo                     | ALMUTH; METRIcAL | Personal             |
-| Observación directa en intervalos de hasta 5 minutos, con y sin música | OERS (placer, ira, ansiedad o miedo, tristeza, alerta); ABMI (14 conductas); MPES (participación) | METRIcAL         | Observador entrenado |
+| **Campo**                                | **Valores o escala**                                                                                                                  | **Origen**                | **Quién registra**  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------- |
+| Fecha, hora de inicio y hora de fin      | Fecha; hora                                                                                                                           | HOMESIDE                  | Cuidador o personal |
+| Participación                            | Completa, interrumpida o ausente; hora de ingreso y de salida del paciente; motivo si se interrumpió                                  | ALMUTH (asistencia); OLTP | Cuidador o personal |
+| Experiencia durante la sesión            | Negativa, neutra, positiva, no sabe; puede quedar vacía                                                                               | HOMESIDE                  | Cuidador o personal |
+| Efecto durante el resto del día          | Negativo, neutro, positivo, no sabe; puede quedar vacío                                                                               | HOMESIDE                  | Cuidador o personal |
+| Comentarios                              | Texto libre                                                                                                                           | HOMESIDE                  | Cuidador o personal |
+| Respuesta emocional observada            | Primera respuesta positiva durante la música: tipo (sonrisa, alegría, canto, movimiento, participación o calma), pista en curso y observador | METRIcAL (observación directa, simplificada) | Cuidador u observador |
 
 ## 4.2.4 Evaluación periódica
 
-| **Campo**                                 | **Valores o escala**                                                                       | **Origen**                | **Quién registra**                 |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------- | ---------------------------------- |
-| Fecha de evaluación y evaluador           | Fecha; código del evaluador                                                                | Todos los estudios        | Evaluador                          |
-| CMAI                                      | 29 ítems con frecuencia de 1 a 7, total de 29 a 203 y ventana de observación de una semana | METRIcAL                  | Personal, por entrevista           |
-| CSDD                                      | 19 ítems de 0 a 2; total 0 a 38                                                            | Alexopoulos et al. (1988) | Entrevista a cuidador y a paciente |
-| NPI-Q                                     | 12 dominios; gravedad 0 a 36; malestar 0 a 60                                              | HOMESIDE                  | Informante                         |
-| PAS                                       | 4 grupos de 0 a 4; total 0 a 16                                                            | Rosen et al. (1994)       | Observador                         |
-| Conducta agresiva del MDS                 | 4 ítems de 0 a 3                                                                           | METRIcAL (MDS)            | Personal                           |
-| MMSE                                      | 0 a 30                                                                                     | HOMESIDE, ALMUTH, MIDDEL  | Evaluador entrenado                |
-| QoL-AD                                    | 13 a 52                                                                                    | HOMESIDE                  | Paciente y familia                 |
-| MADRS, GDS, escala de Lawton (opcionales) | Según cada escala                                                                          | HOMESIDE, MIDDEL, ALMUTH  | Evaluador                          |
+| **Campo**                      | **Valores o escala**                                                                                                         | **Origen**                | **Quién registra**                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ---------------------------------- |
+| Fecha y hora de evaluación; evaluador | Fecha y hora; código del evaluador                                                                                    | Todos los estudios        | Evaluador                          |
+| CMAI                           | 29 ítems con frecuencia de 1 a 7, total de 29 a 203 y ventana de observación de una semana (8 días calendario)                | METRIcAL                  | Personal, por entrevista           |
+| CSDD                           | 19 ítems de 0 a 2; total 0 a 38                                                                                              | Alexopoulos et al. (1988) | Entrevista a cuidador y a paciente |
+| MMSE                           | 0 a 30                                                                                                                       | HOMESIDE, ALMUTH, MIDDEL  | Evaluador entrenado                |
+| MoCA                           | 0 a 30                                                                                                                       | OLTP                      | Evaluador                          |
+| CDR                            | 0; 0,5; 1; 2; 3                                                                                                              | MIDDEL                    | Evaluador                          |
+| GDS                            | 0 a 15                                                                                                                       | HOMESIDE, MIDDEL, ALMUTH  | Evaluador                          |
 
-**El seguimiento del proyecto contempla evaluaciones de MMSE, CMAI y CSDD cada tres meses. Para el CMAI se emplea una ventana de observación de una semana, conforme al protocolo METRIcAL.**
+Cuando no se obtiene el puntaje de un instrumento se registra su estado (válido, no evaluable o no consta) y el motivo; los indicadores usan solo los puntajes válidos.
+
+**El seguimiento del proyecto contempla evaluaciones de CMAI y CSDD cada tres meses (90 días). El MMSE, el MoCA, el CDR y el GDS se registran en las visitas clínicas, con intervalo variable. Para el CMAI se emplea una ventana de observación de una semana (el día de la evaluación y los 7 anteriores), conforme al protocolo METRIcAL.**
 
 ## 4.2.5 Calendario de evaluación de los estudios
 
@@ -184,8 +200,8 @@ Los requerimientos de información se organizan por paciente, música, sesión y
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------- |
 | Hora de inicio de la música                             | Hora en que empieza la reproducción de la música. Es distinta de la hora de inicio de la sesión y es el punto de partida del tiempo de respuesta.                                                                 | KPI 6                  | Registro del proyecto            |
 | Minutos hasta la primera respuesta observable positiva  | Minutos desde el inicio de la música hasta que el cuidador u observador registra la primera respuesta positiva. Si no hay respuesta durante la sesión se registra "sin respuesta", no un cero.                    | KPI 6                  | Registro del proyecto            |
-| Número de episodios de agitación por turno              | Conteo, al cierre de cada turno, de los periodos continuos de conducta agitada (de cualquiera de los tipos del CMAI) que observó el cuidador del turno. Si la conducta cesa y reaparece, se cuenta otro episodio. | KPI 7                  | Registro del proyecto            |
-| Puntaje breve de agitación antes y después de la sesión | Escala breve de elaboración propia con cuatro grupos de conducta calificados de 0 a 4. Se registra antes y después de la sesión y aporta contexto al análisis de agitación.                                       | Complemento de K2 y K7 | Registro complementario FR03     |
+| Número de episodios de agitación por turno              | Conteo, al cierre de cada turno, de los periodos continuos de conducta agitada (de cualquiera de los tipos del CMAI) que observó el cuidador del turno. Si la conducta cesa y reaparece, se cuenta otro episodio. Si el turno no se observó por completo se registra la cobertura (observado, observación parcial o no observado); un turno no observado no tiene conteo. | KPI 7                  | Registro del proyecto            |
+| Puntaje breve de agitación antes y después de la sesión | Escala breve de elaboración propia con un puntaje total de 0 a 16. Se registra antes y después de la sesión (puede quedar vacío) y aporta contexto al análisis de agitación.                                       | Complemento de K2 y K7 | Registro complementario FR03     |
 | Tipo de respuesta observada                             | Descripción de la primera respuesta positiva observable, como sonrisa, canto, movimiento o calma.                                                                                                                 | KPI 1 y 6              | Campo descriptivo complementario |
 
 ## 4.2.7 Reglas de captura
@@ -196,9 +212,13 @@ Estas reglas definen los criterios de registro y comparación de los indicadores
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------- |
 | 1       | Agregar los campos "hora de inicio de la música" y "minutos hasta la primera respuesta observable positiva" para medir el tiempo de respuesta emocional. | 19/11/2026 | Diseño del proyecto para el diario FR03.                                            |
 | 2       | Agregar el conteo de episodios de agitación por turno y el puntaje breve de agitación antes y después de la sesión.                                      | 19/11/2026 | Diseño del proyecto para el diario FR03 y el registro FR08.                         |
-| 3       | Usar la ventana de 1 semana en el CMAI.                                                                                                                  | 19/11/2026 | Protocolo METRIcAL v3.0.                                                            |
-| 4       | Aplicar el MMSE, el CMAI y el CSDD cada 3 meses.                                                                                                         | 19/11/2026 | Periodicidad de seguimiento definida para el proyecto.                              |
+| 3       | Usar la ventana de una semana en el CMAI (8 días calendario: el día de la evaluación y los 7 anteriores).                                                                                                                  | 19/11/2026 | Protocolo METRIcAL v3.0.                                                            |
+| 4       | Aplicar el CMAI y el CSDD cada 3 meses; registrar el MMSE, el MoCA, el CDR y el GDS en las visitas clínicas (ajustada el 26/11/2026).                                                                                                         | 19/11/2026 | Periodicidad de seguimiento definida para el proyecto.                              |
 | 5       | Registrar los puntajes en fichas de transcripción y emplear el registro breve de sesión como complemento.                                                | 19/11/2026 | Los indicadores clínicos se basan en los puntajes de las escalas CMAI, CSDD y MMSE. |
+| 6       | Incluir en el análisis solo a los pacientes que cumplen los criterios de inclusión de la sección 4.1 (Alzheimer, CDR entre 0,5 y 2, edad de 60 años o más); los demás se marcan como excluidos en el datamart. | 26/11/2026 | Revisión de la población frente al OLTP (D-20). |
+| 7       | Conservar la marca «escenario» (HIBRIDO o SINTETICO_IA) como atributo del paciente, sin capturarla en formularios; los reportes permiten comparar o filtrar. | 26/11/2026 | Revisión frente al OLTP (D-18). |
+| 8       | Registrar el estado de cada dato: participación (completa, interrumpida, ausente), puntaje (válido, no evaluable, no consta), respuesta (observada, sin respuesta, no observada) y cobertura del turno (observado, observación parcial, no observado). Los KPI usan solo los datos válidos. | 26/11/2026 | Revisión frente al OLTP (D-22). |
+| 9       | El sistema registra automáticamente la fecha y hora de captura, la fecha de modificación y la ficha de origen (FR01 a FR08) de cada registro principal. | 26/11/2026 | Revisión frente al OLTP (D-25). |
 
 ### 4.3 Hoja de gestión e indicadores
 
@@ -232,7 +252,7 @@ Estas reglas definen los criterios de registro y comparación de los indicadores
 | **Campos**          | CMAI total, fechas de evaluación, tipo de intervención, dosis recibida (KPI 4).                                                                     |
 | **Referencia**      | METRIcAL dimensionó su muestra para detectar una reducción de 6 puntos. La línea base de su piloto fue 60,98 (DE 15,37).                                                     |
 | **Evidencia**       | La revisión Cochrane de 2025 no encontró un efecto promedio sobre la agitación. El reporte presenta el cambio observado y el número de pacientes con resultados comparables. |
-| **Limitación**      | El CMAI mide frecuencia, no episodios (los episodios se miden en el KPI 7). El proyecto usa siempre la ventana de 1 semana para poder comparar.                              |
+| **Limitación**      | El CMAI mide frecuencia, no episodios (los episodios se miden en el KPI 7). El proyecto usa siempre la ventana de una semana (8 días calendario) para poder comparar.                              |
 | **Ficha de origen** | FR05                                                                                                                                                                         |
 
 ### KPI 3. Reducción promedio de síntomas depresivos (CSDD)
@@ -265,7 +285,7 @@ Estas reglas definen los criterios de registro y comparación de los indicadores
 | **Campos**             | MMSE total, fecha, evaluador.                                                                                                                                                                    |
 | **Referencia**         | Matziorinis et al. (2024), Tabla 4: MMSE medio de 28,44; 28,11; 27,05 y 22,12 según el estadio SOMI.                                                                                             |
 | **Evidencia**          | La revisión Cochrane de 2025 no encontró un efecto significativo sobre la cognición.                                                                                                             |
-| **Limitación**         | Se aplica cada varios meses (en HOMESIDE, al inicio y al día 90; en el proyecto, cada 3 meses) y no sirve para medir el efecto de una sesión.                                                    |
+| **Limitación**         | Se aplica cada varios meses (en HOMESIDE, al inicio y al día 90; en el proyecto, en cada visita clínica, con intervalo variable) y no sirve para medir el efecto de una sesión.                                                    |
 | **Uso en el análisis** | Seguimiento del puntaje cognitivo y caracterización del perfil del paciente.                                                                                                                     |
 | **Ficha de origen**    | FR07                                                                                                                                                                                             |
 
@@ -320,18 +340,18 @@ La hoja de gestión consolida los indicadores del centro. Las dimensiones permit
 
 | **Dimensión** | **Con qué atributos se puede agrupar**                                               | **Campos de origen**                         |
 | ------------- | ------------------------------------------------------------------------------------ | -------------------------------------------- |
-| Paciente      | Perfil (edad, sexo) y condición clínica (etapa o gravedad, diagnóstico, medicación). | Sección 4.1                                  |
+| Paciente      | Perfil (edad, sexo, centro de atención, escenario del registro), condición clínica (etapa o gravedad, diagnóstico, medicación) y marca de inclusión (incluido o excluido, sección 4.1). | Sección 4.1                                  |
 | Tiempo        | Fecha, semana de intervención, mes y trimestre.                                      | Fechas de sesión y de evaluación (4.3 y 4.4) |
 | Música        | Género, época y artista de la música usada.                                          | Sección 4.2                                  |
-| Intervención  | Tipo de actividad (música personalizada, canto, otra estimulación sensorial).        | Secciones 4.2 y 4.3                          |
+| Intervención  | Tipo de actividad (escucha musical, canto o estimulación sensorial) y modalidad (individual o grupal). | Secciones 4.2 y 4.3                |
 | Cuidador      | Cuidador o personal que registra o aplica la intervención.                           | Secciones 4.3 y 4.4                          |
 
 **Reglas de vínculo.** Los hechos de sesión (K1 y K6) nacen dentro de una sesión y ya traen su música, su intervención y su cuidador; K4 toma la intervención y el cuidador de la sesión más reciente del paciente (ver KPI 4). Las evaluaciones clínicas (K2, K3 y K5) y los turnos de agitación (K7) no ocurren dentro de una sesión: se vinculan con el historial de sesiones del paciente mediante una tabla puente con peso en el datamart. El peso reparte el resultado entre los miembros de la dimensión y suma 1 por hecho, de modo que el total del KPI no cambia al cortarlo. Solo existen las categorías «Sí» y «No».
 
 | **KPI y dimensión**         | **Regla de vínculo**                                                       | **Peso**                                                   | **Sin vínculo**                                                           |
 | --------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
-| K2 y K3 con música          | Sesiones del paciente entre la evaluación basal y la evaluación considerada. | Pistas del género, artista o época ÷ pistas de las sesiones. | Ninguno: todo par tiene sesiones.                                         |
-| K2 y K3 con cuidador        | Responsables de esas mismas sesiones.                                      | Sesiones del responsable ÷ sesiones del periodo.           | Ninguno: todo par tiene sesiones.                                         |
+| K2 y K3 con música          | Sesiones del paciente entre la evaluación basal y la evaluación considerada. | Pistas del género, artista o época ÷ pistas de las sesiones. | Par sin sesiones en el periodo: miembro «Sin exposición documentada». |
+| K2 y K3 con cuidador        | Responsables de esas mismas sesiones.                                      | Sesiones del responsable ÷ sesiones del periodo.           | Par sin sesiones en el periodo: miembro «Sin responsable documentado». |
 | K5 con intervención         | Sesiones del paciente acumuladas hasta la fecha del MMSE.                  | Sesiones de la actividad ÷ sesiones acumuladas.            | MMSE sin sesión previa: miembro «Sin exposición previa».                  |
 | K7 con música              | Sesiones del paciente en el mismo trimestre que los turnos.                | Pistas del género, artista o época ÷ pistas del trimestre. | Paciente-trimestre sin sesión: miembro «Sin exposición documentada».      |
 
@@ -379,6 +399,8 @@ Los formularios identifican su procedencia y los datos que alimentan la hoja de 
 > **Adaptación al OLTP (26/11/2026).** Los formularios FR01 a FR08 se adaptaron a lo que almacena el OLTP `BD_Musicoterapia_Alzheimer`: cada campo corresponde a una columna de la base y no se piden datos que la base no guarda. Cuando la versión anterior de un formulario y el OLTP diferían, prevalece el OLTP. El detalle de cada cambio está en `docs/Cambios_Hoja_Maestra_Adaptacion_OLTP.md`.
 >
 > **Decisiones sobre K4 y K2 (26/11/2026).** El OLTP no registra qué pacientes están «en intervención» cada semana. Para el KPI 4 se adoptó como vigencia el periodo comprendido entre la primera y la última sesión registradas de cada paciente; por eso FR04 pasa a ser un resumen calculado a partir de FR03, y se ajustaron el KPI 4, el grano «Adherencia», la Figura 2 (con una nota) y el reporte RP03. Del KPI 2 se retiró «por grupo de conductas», porque el OLTP guarda solo el puntaje total del CMAI. Ver `docs/Verificacion_KPIs_OLTP.md`.
+>
+> **Cambios en el OLTP (26/11/2026).** A partir de la revisión de cumplimiento se modificó el propio OLTP (con respaldo previo): se normalizaron los géneros duplicados y las listas repetidas, se agregaron restricciones de integridad e índices, se agregaron las columnas de trazabilidad (fecha de registro, fecha de modificación y ficha de origen) y se regeneraron los estados de los datos de prueba (participaciones ausentes e interrumpidas, puntajes no evaluables, turnos parcialmente observados y respuesta positiva independiente de la experiencia). La marca «escenario» y los criterios de inclusión se documentaron en la sección 4.1. Ver `docs/Cambios_OLTP_D18_D25.md`.
 
 | **Ficha** | **Dato que aporta** | **Indicador y reporte** |
 | --- | --- | --- |
@@ -393,7 +415,7 @@ Los formularios identifican su procedencia y los datos que alimentan la hoja de 
 
 RP01 = respuesta por sesión. RP02 = evolución de evaluaciones. RP03 = seguimiento de adherencia. RP04 = agitación por turno.
 
-El código de paciente vincula los registros de las distintas fichas. El código de sesión relaciona el diario con la música utilizada. Cada ficha identifica al responsable que la registra.
+El código de paciente vincula los registros de las distintas fichas. El código de sesión relaciona el diario con la música utilizada. Cada ficha identifica al responsable que la registra, y el sistema guarda automáticamente la fecha y hora de captura, la fecha de modificación y la ficha de origen (FR01 a FR08) de cada registro principal.
 
 ### **FR01 Perfil clínico y de visita**
 
@@ -680,7 +702,7 @@ Origen de los datos: FR02 y FR03. Filtros disponibles: paciente, fecha, música,
 | K6 · Tiempo promedio de respuesta | 36 minutos acumulados ÷ 12 sesiones con latencia válida               | 3,0 min       |
 | Sesiones sin respuesta            | 8 sesiones con ausencia confirmada ÷ 20 sesiones musicales observadas | 40,0 %        |
 
-Las 40 sesiones con experiencia registrada incluyen sesiones con y sin música. La latencia se calcula en la parte de sesiones musicales observadas con respuesta válida. El efecto durante el resto del día se registra aparte.
+Las 40 sesiones con experiencia registrada son sesiones con música: en el OLTP toda sesión tiene música. La latencia se calcula en la parte de sesiones musicales observadas con respuesta válida. El efecto durante el resto del día se registra aparte.
 
 | **Estado durante la sesión** | **Registros válidos** |
 | ---------------------------- | --------------------- |
