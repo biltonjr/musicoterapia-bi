@@ -4,3 +4,6 @@
 
 # Archivos temporales de bloqueo de Office
 ~$*
+
+# Dependencias del generador de DOCX
+node_modules/
