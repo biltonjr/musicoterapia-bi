@@ -14,9 +14,9 @@
 | K4 Tasa de adherencia a la intervención | **Sí** (con la opción C) | **9,2 %** (68 527 de 747 483 paciente-semanas) | Año-trimestre, sexo, actividad, modalidad, cargo del cuidador | Depende de la definición de «en intervención» adoptada el 2026-11-26 (ver abajo). |
 | K5 Puntaje cognitivo promedio (MMSE) | **Sí** | Promedio del último MMSE 20,0 (18 570 pacientes); variación −1,22 (17 852) | Sexo, etapa (estado cognitivo), año | 4 081 pacientes no tienen ningún MMSE válido (18 %). |
 | K6 Tiempo promedio de respuesta emocional | **Sí** | 2,76 min; 26,5 % sin respuesta (159 908 con latencia) | Actividad, cargo del cuidador, género, año | — |
-| K7 Reducción promedio de episodios de agitación | **Sí** | 1,33 episodios por turno (22 651 pacientes) | Sexo, tipo de turno, cargo del responsable | La relación con la música es «Parcial», como dice la matriz (ver `Relaciones_Parciales_KPI_Dimensiones.md`). |
+| K7 Reducción promedio de episodios de agitación | **Sí** | 1,33 episodios por turno (22 651 pacientes) | Sexo, tipo de turno, cargo del responsable | La relación con la música se resuelve con las sesiones del mismo trimestre; desde el 2026-11-26 la matriz la marca «Sí» (ver `Relaciones_Parciales_KPI_Dimensiones.md`). |
 
-Los vínculos «Parcial» de la matriz 4.5 sí existen en el OLTP: las 22 651 evaluaciones con par válido (CMAI y CSDD) tienen sesiones registradas entre la basal y el último seguimiento (12,1 sesiones y 310 minutos en promedio), de modo que la exposición musical y el responsable se asocian «a través del historial de sesiones», tal como indica la hoja maestra.
+Los vínculos que la matriz 4.5 marcaba «Parcial» (hoy «Sí», con reglas de vínculo) existen en el OLTP: las 22 651 evaluaciones con par válido (CMAI y CSDD) tienen sesiones registradas entre la basal y el último seguimiento (12,1 sesiones y 310 minutos en promedio), de modo que la exposición musical y el responsable se asocian a través del historial de sesiones.
 
 ## Primera verificación: K4 y K2 no se obtenían tal como estaban escritos
 

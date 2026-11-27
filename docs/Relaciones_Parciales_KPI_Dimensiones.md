@@ -1,6 +1,6 @@
 # Cómo eliminar las relaciones «Parcial» entre KPI y dimensiones
 
-**Fecha:** 2026-11-26 · **Script:** [`Cumplimiento/sql/cobertura_relaciones_parciales.sql`](../Cumplimiento/sql/cobertura_relaciones_parciales.sql) (solo lectura) · No se modificó la hoja maestra ni el OLTP: este documento es una guía para decidir.
+**Fecha:** 2026-11-26 · **Script:** [`Cumplimiento/sql/cobertura_relaciones_parciales.sql`](../Cumplimiento/sql/cobertura_relaciones_parciales.sql) (solo lectura) · **Estado: aplicada la recomendación (Ruta 1 + Ruta 2) el 2026-11-26.** La hoja maestra se actualizó (matriz, reglas de vínculo, RP04, Figuras 3 y 4; ver [`Cambios_Hoja_Maestra_Adaptacion_OLTP.md`](Cambios_Hoja_Maestra_Adaptacion_OLTP.md)). El OLTP no se modificó. Lo que sigue es el análisis que respaldó la decisión.
 
 ## Qué relaciones son parciales
 

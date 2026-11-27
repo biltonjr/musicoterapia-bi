@@ -123,7 +123,7 @@ La indicación fue adaptar los formularios, así que estas secciones quedan como
 | 4.2.4 | NPI-Q, PAS, MDS, QoL-AD, MADRS y Lawton (el OLTP no tiene esas escalas) |
 | 4.2.7, reglas 3 y 4; texto previo a 4.2.5 | MMSE cada 3 meses; ventana de 1 semana (el OLTP usa 8 días calendario) |
 | 4.3, KPI 3 y KPI 5 («Limitación») | «En el proyecto, cada 3 meses» aplicado al MMSE |
-| 4.5 y Figura 3 | Atributo «Asignado» del cuidador (el OLTP no guarda asignación; el responsable sale de las sesiones). En la Figura 2 ya se agregó la nota; en la Figura 3 no |
+| 4.5 (dimensión Cuidador) | Atributo «Asignado» del cuidador (el OLTP no guarda asignación; el responsable sale de las sesiones). Las notas de las Figuras 2, 3 y 4 ya lo aclaran |
 | Título y 4.1 | «Un centro geriátrico» (el OLTP tiene 36) |
 | 4.8, RP01 | «Sesiones con y sin música» (todas las sesiones del OLTP tienen música) |
 
@@ -139,6 +139,29 @@ Primero se detuvieron las operaciones sobre estos dos KPI porque no se obtenían
 | K2 | «CMAI por grupo de conductas»: el OLTP guarda solo el total | Se quitó «por grupo de conductas» de los campos de KPI 2. |
 
 Detalle de la verificación y resultados de prueba en [`Verificacion_KPIs_OLTP.md`](Verificacion_KPIs_OLTP.md).
+
+## Eliminación de las relaciones «Parcial» (tercera tanda, 2026-11-26)
+
+El usuario pidió aplicar la recomendación de [`Relaciones_Parciales_KPI_Dimensiones.md`](Relaciones_Parciales_KPI_Dimensiones.md): puentes con peso en el datamart (Ruta 1) y actualizar la hoja maestra (Ruta 2). El OLTP no cambia.
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| Matriz de 4.5 | Seis celdas «Parcial»: K2 y K3 × Música, K2 y K3 × Cuidador, K5 × Intervención, K7 × Música | Las seis en «Sí». Ya no existe la categoría «Parcial» |
+| Párrafo bajo la matriz | Definía «Parcial» como relación indirecta | Reglas de vínculo, con una tabla de regla, peso y registros sin vínculo, y una nota con la decisión |
+| Texto previo a la matriz | «según la disponibilidad de un vínculo» | «según el vínculo definido entre los registros» |
+| RP04 (4.4) | «Música como corte parcial» | Música entre los filtros normales |
+| Figuras 3 y 4 (`images/image4.png` e `image5.png`) | Ejes de música, intervención y cuidador (y la música en la Figura 4) discontinuos | Todos continuos. Se quitó el pie «Ejes discontinuos: vínculos documentados» de la Figura 3 (queda «Música y cuidador aplican a CMAI y CSDD») y el de la Figura 4. Notas de adaptación bajo cada figura |
+
+Reglas de vínculo adoptadas (se construyen en el datamart):
+
+| KPI y dimensión | Regla | Peso | Sin vínculo |
+|---|---|---|---|
+| K2 y K3 × Música | Sesiones del paciente entre la evaluación basal y la evaluación considerada | Pistas del género, artista o época ÷ pistas de las sesiones | Ninguno (100 % de los 22 651 pares) |
+| K2 y K3 × Cuidador | Responsables de esas sesiones | Sesiones del responsable ÷ sesiones del periodo | Ninguno |
+| K5 × Intervención | Sesiones acumuladas hasta la fecha del MMSE | Sesiones de la actividad ÷ sesiones acumuladas | 3,4 % del último MMSE de cada paciente → «Sin exposición previa» |
+| K7 × Música | Sesiones del paciente en el mismo trimestre | Pistas del género, artista o época ÷ pistas del trimestre | 2,0 % de los paciente-trimestres → «Sin exposición documentada» |
+
+No se propagaron los porcentajes a la hoja maestra (son resultados de prueba, no parte de la especificación). El `.docx` sigue sin actualizar y las imágenes originales de las Figuras 3 y 4 quedan solo en el historial de git. Las figuras se regeneraron sobre las originales (mismos ejes, etiquetas y colores); no se rehízo su diseño.
 
 ## Efecto sobre la revisión de cumplimiento
 

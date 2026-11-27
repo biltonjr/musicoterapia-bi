@@ -302,21 +302,21 @@ Cuadro de reportes e indicadores
 | RP01. Respuesta por sesión      | K1 y K6. Tasa positiva, latencia y porcentaje sin respuesta, con sus denominadores. Mostrar el efecto durante el resto del día por separado. | Paciente, tiempo, música, intervención y cuidador.                              |
 | RP02. Evolución de evaluaciones | K2, K3 y K5. Tendencias, cambios, respondedores CMAI, cruces CSDD y cantidad de pacientes evaluados o con par válido.                        | Paciente y tiempo. Música, intervención y cuidador según la matriz de cada KPI. |
 | RP03. Seguimiento de adherencia | K4. Adherencia, total de pacientes en intervención, sesiones y minutos por semana.                                                           | Paciente, tiempo, intervención y cuidador.                                      |
-| RP04. Agitación por turno       | K7. Episodios, turnos válidos, tasa por paciente y diferencia entre trimestres comparables.                                                  | Paciente, tiempo, intervención y cuidador. Música como corte parcial.           |
+| RP04. Agitación por turno       | K7. Episodios, turnos válidos, tasa por paciente y diferencia entre trimestres comparables.                                                  | Paciente, tiempo, música, intervención y cuidador.                              |
 
 ### 4.5 Variables, dimensiones y medidas
 
-La hoja de gestión consolida los indicadores del centro. Las dimensiones permiten consultar el mismo cálculo por paciente, tiempo, música, intervención o cuidador, según la disponibilidad de un vínculo entre los registros.
+La hoja de gestión consolida los indicadores del centro. Las dimensiones permiten consultar el mismo cálculo por paciente, tiempo, música, intervención o cuidador, según el vínculo definido entre los registros (reglas de vínculo, a continuación de la matriz).
 
 | **KPI**                                              | **Paciente** | **Tiempo** | **Música** | **Intervención** | **Cuidador** |
 | ---------------------------------------------------- | ------------ | ---------- | ---------- | ---------------- | ------------ |
 | 1\. Tasa de respuesta emocional positiva             | Sí           | Sí         | Sí         | Sí               | Sí           |
-| 2\. Reducción promedio de agitación (CMAI)           | Sí           | Sí         | Parcial    | Sí               | Parcial      |
-| 3\. Reducción promedio de síntomas depresivos (CSDD) | Sí           | Sí         | Parcial    | Sí               | Parcial      |
+| 2\. Reducción promedio de agitación (CMAI)           | Sí           | Sí         | Sí         | Sí               | Sí           |
+| 3\. Reducción promedio de síntomas depresivos (CSDD) | Sí           | Sí         | Sí         | Sí               | Sí           |
 | 4\. Tasa de adherencia a la intervención             | Sí           | Sí         | No         | Sí               | Sí           |
-| 5\. Puntaje cognitivo promedio (MMSE)                | Sí           | Sí         | No         | Parcial          | No           |
+| 5\. Puntaje cognitivo promedio (MMSE)                | Sí           | Sí         | No         | Sí               | No           |
 | 6\. Tiempo promedio de respuesta emocional           | Sí           | Sí         | Sí         | Sí               | Sí           |
-| 7\. Reducción promedio de episodios de agitación     | Sí           | Sí         | Parcial    | Sí               | Sí           |
+| 7\. Reducción promedio de episodios de agitación     | Sí           | Sí         | Sí         | Sí               | Sí           |
 
 | **Dimensión** | **Con qué atributos se puede agrupar**                                               | **Campos de origen**                         |
 | ------------- | ------------------------------------------------------------------------------------ | -------------------------------------------- |
@@ -326,7 +326,16 @@ La hoja de gestión consolida los indicadores del centro. Las dimensiones permit
 | Intervención  | Tipo de actividad (música personalizada, canto, otra estimulación sensorial).        | Secciones 4.2 y 4.3                          |
 | Cuidador      | Cuidador o personal que registra o aplica la intervención.                           | Secciones 4.3 y 4.4                          |
 
-**La categoría «Parcial» identifica relaciones indirectas que requieren un vínculo documentado entre registros. La exposición musical se asocia con la evaluación del paciente a través del historial de sesiones. El cuidador se identifica por su asignación y rol durante el periodo.**
+**Reglas de vínculo.** Los hechos de sesión (K1 y K6) nacen dentro de una sesión y ya traen su música, su intervención y su cuidador; K4 toma la intervención y el cuidador de la sesión más reciente del paciente (ver KPI 4). Las evaluaciones clínicas (K2, K3 y K5) y los turnos de agitación (K7) no ocurren dentro de una sesión: se vinculan con el historial de sesiones del paciente mediante una tabla puente con peso en el datamart. El peso reparte el resultado entre los miembros de la dimensión y suma 1 por hecho, de modo que el total del KPI no cambia al cortarlo. Solo existen las categorías «Sí» y «No».
+
+| **KPI y dimensión**         | **Regla de vínculo**                                                       | **Peso**                                                   | **Sin vínculo**                                                           |
+| --------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| K2 y K3 con música          | Sesiones del paciente entre la evaluación basal y la evaluación considerada. | Pistas del género, artista o época ÷ pistas de las sesiones. | Ninguno: todo par tiene sesiones.                                         |
+| K2 y K3 con cuidador        | Responsables de esas mismas sesiones.                                      | Sesiones del responsable ÷ sesiones del periodo.           | Ninguno: todo par tiene sesiones.                                         |
+| K5 con intervención         | Sesiones del paciente acumuladas hasta la fecha del MMSE.                  | Sesiones de la actividad ÷ sesiones acumuladas.            | MMSE sin sesión previa: miembro «Sin exposición previa».                  |
+| K7 con música              | Sesiones del paciente en el mismo trimestre que los turnos.                | Pistas del género, artista o época ÷ pistas del trimestre. | Paciente-trimestre sin sesión: miembro «Sin exposición documentada».      |
+
+> **Decisión del 26/11/2026.** Las seis relaciones que figuraban como «Parcial» (K2 y K3 con música y cuidador, K5 con intervención, K7 con música) pasan a «Sí» con las reglas de vínculo anteriores, y las figuras 3 y 4 muestran todos sus ejes continuos. El vínculo se construye en el datamart; el OLTP no cambia. Detalle y cobertura medida en `docs/Relaciones_Parciales_KPI_Dimensiones.md`.
 
 ### 4.6 Análisis dimensional final
 
@@ -355,9 +364,13 @@ Las figuras 1 a 4 presentan el grano, las dimensiones y las medidas para el aná
 
 ![Diagrama radial de Evaluaciones periódicas. Los ejes muestran las dimensiones y niveles; el cuadro inferior lista las medidas.](images/image4.png)
 
+> **Nota de adaptación al OLTP.** Los ejes son continuos desde el 26/11/2026: música, intervención y cuidador se vinculan con las reglas de la sección 4.5. «Asignado» corresponde al responsable de las sesiones del periodo vinculado; el OLTP no guarda asignación.
+
 **Figura 4.** Análisis dimensional de agitación por turno
 
 ![Diagrama radial de Agitación por turno. Los ejes muestran las dimensiones y niveles; el cuadro inferior lista las medidas.](images/image5.png)
+
+> **Nota de adaptación al OLTP.** Los ejes son continuos desde el 26/11/2026: la música se vincula con las sesiones del mismo trimestre (sección 4.5). «Responsable» corresponde al responsable del turno.
 
 ### **4.7 Formularios de recolección de datos**
 
