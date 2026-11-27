@@ -40,7 +40,7 @@ node build.js "../../BASE_Informe_Inteligencia_de_Negocios_Alzheimer/BASE_Inform
 ```
 
 ```bash
-powershell -NoProfile -ExecutionPolicy Bypass -File actualizar_docx.ps1 -In "<ruta completa>\salida.docx" -Out "<ruta completa>\final.docx" -Pdf "<ruta completa>\final.pdf"
+powershell -NoProfile -ExecutionPolicy Bypass -File update_docx.ps1 -In "<ruta completa>\salida.docx" -Out "<ruta completa>\final.docx" -Pdf "<ruta completa>\final.pdf"
 ```
 
 El primer comando produce el DOCX sin índice actualizado; el segundo lo abre en una instancia propia de Word, actualiza el índice y los campos, fuerza color automático en los estilos, guarda `final.docx` y exporta el PDF (opcional). Si el DOCX de destino está abierto en Word, hay que cerrarlo antes de copiarlo encima.
