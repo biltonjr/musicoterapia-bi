@@ -1,3 +1,6 @@
 # Archivos de la base de datos SQL Server (pesados y en uso por el motor); no se versionan
 /BD_Musicoterapia_Alzheimer.mdf
 /BD_Musicoterapia_Alzheimer_log.ldf
+
+# Archivos temporales de bloqueo de Office
+~$*
