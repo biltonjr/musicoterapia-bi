@@ -2,6 +2,8 @@
 
 **Fecha:** 2026-11-26 · **Archivo modificado:** `BASE_Informe_Inteligencia_de_Negocios_Alzheimer/BASE_Informe_Inteligencia_de_Negocios_Alzheimer.md` · **OLTP:** `BD_Musicoterapia_Alzheimer` (sin cambios hasta la tercera tanda; modificado después por D-22 a D-25, ver la cuarta tanda y [`Cambios_OLTP_D18_D25.md`](Cambios_OLTP_D18_D25.md)).
 
+> **Nota sobre la numeración.** Este documento usa la numeración anterior de la hoja maestra (4.1 a 4.8). El 26/11/2026 la hoja se reestructuró al estándar del docente; las equivalencias están en [`Reestructuracion_Hoja_Maestra_Estandar.md`](Reestructuracion_Hoja_Maestra_Estandar.md).
+
 ## Decisión que originó los cambios
 
 Hasta la revisión de cumplimiento (`Cumplimiento/`), la hoja maestra mandaba y el OLTP debía ajustarse a ella. El 2026-11-26 se invirtió la prioridad para los formularios: **prevalece lo que dicta el OLTP**, la base no se toca y los formularios de la hoja maestra se adaptan a ella. Antes de adaptar se verificó que los KPI se obtienen con la base actual ([`Verificacion_KPIs_OLTP.md`](Verificacion_KPIs_OLTP.md)).
