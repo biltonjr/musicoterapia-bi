@@ -15,7 +15,7 @@
 > | D-24 | Géneros unidos (51 → 46) y 4 canciones repetidas de la lista 32 retiradas. Quedan sin tocar géneros parecidos fuera del hallazgo y 17 430 exposiciones fuera de la lista de la sesión (música a petición) | ídem |
 > | D-25 | Columnas `fecha_registro`, `fecha_modificacion` y `ficha_origen` en ocho tablas | ídem |
 >
-> Queda abierto, fuera de las 25: `estado_seguimiento` sigue en `ACTIVO` para todos los pacientes aunque todos tienen fecha de salida del programa (lo señalaba D-16).
+> D-16 señalaba además que `estado_seguimiento` estaba en `ACTIVO` para todos los pacientes aunque todos tienen fecha de salida del programa. **Corregido** con el script `sql/cambios_oltp/05_estado_seguimiento_egresado.sql`: los 22 651 pasaron a `EGRESADO` (ver `docs/Cambios_OLTP_D18_D25.md`).
 
 Todo lo de abajo difiere de la hoja maestra anterior (o ella no lo preveía). Para cada punto se proponía una acción. Prioridad: **Alta** = bloquea un KPI o contradice la hoja maestra de forma directa · **Media** = formulario o campo incompleto · **Baja** = limpieza.
 Ítems del checklist entre paréntesis (`01_Checklist_Cumplimiento.md`); cifras en `04_Evidencia_Datos.md`.

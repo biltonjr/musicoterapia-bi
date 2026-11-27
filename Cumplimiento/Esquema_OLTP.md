@@ -9,6 +9,7 @@ Extraído por consultas de solo lectura a `sys.*` el 2026-11-26 (SQL Server 2025
 > - **Índices nuevos** (D-23): 25 `IX_fk_<tabla>_<columna>` en claves foráneas que no encabezaban ningún índice; con ellos el esquema tiene 33 índices `IX_*` (los otros 8 ya existían).
 > - **Conteos que cambiaron:** `etiqueta_musical` 51 → 46, `cancion_etiqueta` 465 → 469, `lista_reproduccion_cancion` 489 → 485 (D-24); `exposicion_musical` 1 100 544 → 1 021 149, `observacion_paciente` y `clasificacion_observacion` 159 908 → 138 569 (D-22). El resto de las tablas conserva su número de filas.
 > - Se regeneraron valores (no estructura) en `participacion_sesion`, `resultado_evaluacion` y `agitacion_turno`.
+> - `paciente.estado_seguimiento`: los 22 651 pacientes pasaron de `ACTIVO` a `EGRESADO` (script 05).
 
 
 ## agitacion_turno  

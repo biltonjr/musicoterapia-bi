@@ -58,7 +58,7 @@ La fórmula pide «total de pacientes en intervención de esa semana» como deno
 | B. Solo las semanas con al menos una sesión | 113 255 | 60,5 % | 107 840 | 59,7 % |
 | C. Semanas entre la primera y la última sesión de cada paciente | 747 483 | 9,2 % | 710 378 | 9,1 % |
 
-Motivos para no elegir A ni B: la inscripción dura 681 días en promedio pero las sesiones de cada paciente ocupan unos 225 días; `estado_seguimiento` es `ACTIVO` en los 22 651 pacientes aunque todos tienen fecha de salida; B excluye justo a quienes no recibieron sesión; y cada paciente tiene unas 12 sesiones en unas 32 semanas (una cada 2,7 semanas) y nunca más de 3 en una semana.
+Motivos para no elegir A ni B: la inscripción dura 681 días en promedio pero las sesiones de cada paciente ocupan unos 225 días; `estado_seguimiento` era `ACTIVO` en los 22 651 pacientes aunque todos tienen fecha de salida (hoy es `EGRESADO` para todos; ver `Cambios_OLTP_D18_D25.md`); B excluye justo a quienes no recibieron sesión; y cada paciente tiene unas 12 sesiones en unas 32 semanas (una cada 2,7 semanas) y nunca más de 3 en una semana.
 
 ### K2. «Por grupo de conductas»
 

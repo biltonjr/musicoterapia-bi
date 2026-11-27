@@ -29,6 +29,7 @@ Antes de cualquier cambio: `BACKUP DATABASE … WITH COPY_ONLY, COMPRESSION, CHE
 | `02_D25_trazabilidad.sql` | D-25 | 3 columnas × 8 tablas |
 | `03_D22_regenerar_datos.sql` | D-22 | Estados y respuestas regenerados (detalle abajo); con comprobaciones que revierten todo si algo no cuadra |
 | `04_D23_restricciones_e_indices.sql` | D-23 | 40 CHECK en total (0 no confiables), 21 UNIQUE, 25 índices nuevos |
+| `05_estado_seguimiento_egresado.sql` | Pendiente de D-16 (ver «Estado de seguimiento») | 22 651 pacientes `ACTIVO` → `EGRESADO` |
 
 Cada script es una transacción con `XACT_ABORT`. El primer intento de `02` falló al compilar y no dejó nada a medias (se comprobó). Los scripts leen ASCII (sin acentos) para no depender de la página de códigos de `sqlcmd`.
 
@@ -81,7 +82,7 @@ La carga es **determinista** (semilla = identificador de la fila con `CHECKSUM`)
 
 Consecuencias en otras tablas: las participaciones ausentes pierden sus exposiciones y observaciones; en las interrumpidas se eliminan las pistas posteriores a la salida y se recorta el fin de la última. Resultado: `exposicion_musical` 1 100 544 → 1 021 149 filas y `observacion_paciente` y `clasificacion_observacion` 159 908 → 138 569. La latencia de las observaciones nuevas va de 0,32 a 8,00 minutos (promedio 2,66; antes 2,76).
 
-**Alcance no cubierto:** la clasificación «indeterminada» de K4 sigue sin existir (FR04 ya es un resumen calculado sin esa categoría), y `estado_seguimiento` sigue en `ACTIVO` para los 22 651 pacientes aunque todos tienen `fecha_salida_programa`.
+**Alcance no cubierto:** la clasificación «indeterminada» de K4 sigue sin existir (FR04 ya es un resumen calculado sin esa categoría). El desajuste de `estado_seguimiento` (todos `ACTIVO` con fecha de salida) se corrigió después; ver «Estado de seguimiento».
 
 ## D-23 · Restricciones e índices
 
@@ -95,7 +96,7 @@ Consecuencias en otras tablas: las participaciones ausentes pierden sus exposici
 | `agitacion_turno` | `CHK_agiturno_total_cobertura` (sin conteo si y solo si no observado) |
 | Ocho tablas de D-25 | `CHK_<tabla>_ficha_origen` |
 
-Los dominios de `estado_seguimiento` y `tipo_instrumento` son **propuestos**: los datos solo usan `ACTIVO` y `CLINICO`. Ajústalos si hace falta. Se crearon 25 índices `IX_fk_…` en las claves foráneas que no encabezaban ningún índice (el hallazgo contaba 26; uno quedó cubierto por la nueva unicidad de `resultado_evaluacion`). Todas las restricciones se validaron al crearse (`is_not_trusted = 0`).
+Los dominios de `estado_seguimiento` y `tipo_instrumento` son **propuestos**: los datos solo usan `EGRESADO` (desde el script 05; antes `ACTIVO`) y `CLINICO`. Ajústalos si hace falta. Se crearon 25 índices `IX_fk_…` en las claves foráneas que no encabezaban ningún índice (el hallazgo contaba 26; uno quedó cubierto por la nueva unicidad de `resultado_evaluacion`). Todas las restricciones se validaron al crearse (`is_not_trusted = 0`).
 
 ## D-20 · Criterios de inclusión (no modifica datos)
 
@@ -133,9 +134,18 @@ La regeneración también cambió la cobertura de los vínculos que reemplazaron
 
 Ver [`Cambios_Hoja_Maestra_Adaptacion_OLTP.md`](Cambios_Hoja_Maestra_Adaptacion_OLTP.md), sección «Propagación del texto (cuarta tanda)».
 
+## Estado de seguimiento (script 05, 2026-11-26)
+
+Lo señalaba D-16: los 22 651 pacientes estaban `ACTIVO` aunque todos tienen `fecha_salida_programa` (del 15 al 31 de diciembre de 2024, anterior a la fecha de hoy). Se pasaron a `EGRESADO` los pacientes `ACTIVO` con fecha de salida ya ocurrida (22 651, es decir, todos) y se marcó `fecha_modificacion` en cada fila. No se asignó `ABANDONO` ni `FALLECIDO`: el OLTP no tiene datos que lo respalden.
+
+- **Respaldo previo** (COPY_ONLY, verificado): `C:\Program Files\Microsoft SQL Server\MSSQL17.MSSQLSERVER\MSSQL\Backup\BD_Musicoterapia_Alzheimer_antes_D26_estado_20261126.bak`. Restaurarlo deshace solo este cambio si se hace antes de nuevos cambios; el respaldo anterior (`..._antes_D18-D25_...`) deshace todo.
+- **Comprobaciones del script** (revierte si fallan): filas cambiadas igual a las candidatas, ningún `ACTIVO` con salida pasada y el mismo total de pacientes. Después: 0 restricciones no confiables y 0 egresados sin fecha de salida.
+- **Efecto en los KPI:** ninguno. Ni los KPI ni la hoja maestra usan `estado_seguimiento`; K4 se apoya en las fechas de las sesiones (opción C).
+- Una consecuencia a tener en cuenta: con todos `EGRESADO`, el dominio `ACTIVO` queda sin uso hasta que haya pacientes en curso.
+
 ## Pendiente o por decidir
 
 - Revisar los criterios de inclusión (CDR 0,5 a 2 y edad ≥ 60 son mi propuesta) y los porcentajes de D-22.
-- Géneros casi duplicados que no se unieron (ver D-24).
-- `estado_seguimiento` sigue en `ACTIVO` para todos, con fecha de salida.
-- El `.docx` no se actualizó.
+- Géneros casi duplicados (AMBIENT, GOSPEL, MODERN…): no se tocan en el OLTP; se resolverán en el datamart con una «familia de género» (tabla de equivalencias), una vez el usuario valide el mapeo. Mi propuesta de partida: GOSPEL con CHRISTIAN & GOSPEL y AMBIENT ELECTRONIC con AMBIENT.
+- Exposiciones fuera de la lista de la sesión (17 430): se dejan como música a petición; en el datamart, miembro «Fuera de la lista» e indicador `en_lista`.
+- El `.docx` no se actualizó; se generará uno nuevo desde el `.md` al final, sin sobrescribir el original.
