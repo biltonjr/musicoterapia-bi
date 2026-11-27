@@ -1,0 +1,140 @@
+/* ============================================================================
+   Verificación de que los 7 KPI de la hoja maestra (4.3) se obtienen del OLTP,
+   con los cortes por dimensión de la matriz 4.5.
+   Solo lectura. Ejecutar:
+     sqlcmd -S localhost -E -C -d BD_Musicoterapia_Alzheimer -W -s "|" -i verificacion_kpis.sql
+   ============================================================================ */
+SET NOCOUNT ON;
+
+/* ---------- Tablas auxiliares temporales (no tocan el esquema) ---------- */
+IF OBJECT_ID('tempdb..#pares') IS NOT NULL DROP TABLE #pares;
+-- Par basal / último seguimiento por paciente e instrumento (CMAI, CSDD)
+WITH c AS (SELECT e.id_paciente, i.codigo_instrumento inst, r.puntuacion_obtenida p, e.momento_evaluacion m, CAST(e.fecha_hora_evaluacion AS date) f
+           FROM resultado_evaluacion r
+           JOIN evaluacion_paciente e ON e.id_evaluacion_paciente=r.id_evaluacion_paciente
+           JOIN instrumento_evaluacion i ON i.id_instrumento_evaluacion=r.id_instrumento_evaluacion
+           WHERE i.codigo_instrumento IN ('CMAI','CSDD') AND r.estado_puntaje='VALIDO'),
+     b AS (SELECT id_paciente, inst, p pb, f fb FROM c WHERE m='INICIAL'),
+     l AS (SELECT id_paciente, inst, p pl, f fl, ROW_NUMBER() OVER (PARTITION BY id_paciente, inst ORDER BY f DESC) rn FROM c WHERE m='SEGUIMIENTO')
+SELECT b.id_paciente, b.inst, b.pb, l.pl, b.fb, l.fl INTO #pares FROM b JOIN l ON l.id_paciente=b.id_paciente AND l.inst=b.inst AND l.rn=1;
+
+IF OBJECT_ID('tempdb..#ses') IS NOT NULL DROP TABLE #ses;
+-- Participaciones realizadas (no ausentes) con su sesión
+SELECT p.id_participacion_sesion, p.id_paciente, s.id_sesion_musical, CAST(s.fecha_hora_inicio_sesion AS date) fecha,
+       s.tipo_actividad, s.modalidad_sesion, s.id_responsable, s.id_lista_reproduccion,
+       DATEDIFF(minute, ISNULL(p.fecha_hora_ingreso_paciente, s.fecha_hora_inicio_sesion), ISNULL(p.fecha_hora_salida_paciente, s.fecha_hora_fin_sesion)) minutos,
+       p.experiencia_sesion, p.estado_respuesta_positiva, p.minutos_hasta_primera_respuesta
+INTO #ses FROM participacion_sesion p JOIN sesion_musical s ON s.id_sesion_musical=p.id_sesion_musical WHERE p.estado_participacion<>'AUSENTE';
+CREATE CLUSTERED INDEX ix_ses ON #ses(id_paciente, fecha);
+
+/* ======================= K1 · Tasa de respuesta emocional positiva ======================= */
+PRINT '--- K1 global y cortes';
+SELECT 'K1 global' corte, COUNT(*) denom, 100.0*SUM(CASE WHEN experiencia_sesion='POSITIVA' THEN 1 ELSE 0 END)/COUNT(*) k1_pct FROM #ses WHERE experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA');
+SELECT 'Paciente: sexo' corte, pa.sexo valor, COUNT(*) denom, 100.0*SUM(CASE WHEN s.experiencia_sesion='POSITIVA' THEN 1 ELSE 0 END)/COUNT(*) k1_pct FROM #ses s JOIN paciente pa ON pa.id_paciente=s.id_paciente WHERE s.experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA') GROUP BY pa.sexo;
+SELECT 'Tiempo: año-trimestre' corte, CONCAT(YEAR(fecha),'-T',DATEPART(quarter,fecha)) valor, COUNT(*) denom, 100.0*SUM(CASE WHEN experiencia_sesion='POSITIVA' THEN 1 ELSE 0 END)/COUNT(*) k1_pct FROM #ses WHERE experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA') GROUP BY YEAR(fecha), DATEPART(quarter,fecha) ORDER BY 2;
+SELECT 'Intervención: actividad' corte, tipo_actividad valor, COUNT(*) denom, 100.0*SUM(CASE WHEN experiencia_sesion='POSITIVA' THEN 1 ELSE 0 END)/COUNT(*) k1_pct FROM #ses WHERE experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA') GROUP BY tipo_actividad;
+SELECT 'Intervención: modalidad' corte, modalidad_sesion valor, COUNT(*) denom, 100.0*SUM(CASE WHEN experiencia_sesion='POSITIVA' THEN 1 ELSE 0 END)/COUNT(*) k1_pct FROM #ses WHERE experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA') GROUP BY modalidad_sesion;
+SELECT 'Cuidador: cargo' corte, u.cargo_operativo valor, COUNT(*) denom, 100.0*SUM(CASE WHEN s.experiencia_sesion='POSITIVA' THEN 1 ELSE 0 END)/COUNT(*) k1_pct FROM #ses s JOIN usuario_sistema u ON u.id_usuario_sistema=s.id_responsable WHERE s.experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA') GROUP BY u.cargo_operativo;
+SELECT TOP 5 'Música: género (participaciones con ese género)' corte, em.nombre_etiqueta valor, COUNT(DISTINCT s.id_participacion_sesion) denom,
+       100.0*COUNT(DISTINCT CASE WHEN s.experiencia_sesion='POSITIVA' THEN s.id_participacion_sesion END)/COUNT(DISTINCT s.id_participacion_sesion) k1_pct
+FROM #ses s JOIN exposicion_musical e ON e.id_participacion_sesion=s.id_participacion_sesion
+JOIN cancion_etiqueta ce ON ce.id_cancion=e.id_cancion JOIN etiqueta_musical em ON em.id_etiqueta_musical=ce.id_etiqueta_musical AND em.tipo_etiqueta='GENERO'
+WHERE s.experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA') GROUP BY em.nombre_etiqueta ORDER BY 3 DESC;
+SELECT TOP 5 'Música: lista de reproducción' corte, lr.nombre_lista_reproduccion valor, COUNT(*) denom, 100.0*SUM(CASE WHEN s.experiencia_sesion='POSITIVA' THEN 1 ELSE 0 END)/COUNT(*) k1_pct
+FROM #ses s JOIN lista_reproduccion lr ON lr.id_lista_reproduccion=s.id_lista_reproduccion WHERE s.experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA') GROUP BY lr.nombre_lista_reproduccion ORDER BY 3 DESC;
+SELECT 'Música: época (década de publicación, por participación)' corte, (c.anio_publicacion/10)*10 valor, COUNT(DISTINCT s.id_participacion_sesion) denom
+FROM #ses s JOIN exposicion_musical e ON e.id_participacion_sesion=s.id_participacion_sesion JOIN cancion c ON c.id_cancion=e.id_cancion WHERE s.experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA') GROUP BY (c.anio_publicacion/10)*10 ORDER BY 2;
+
+/* ======================= K2 · Reducción promedio de agitación (CMAI) ======================= */
+PRINT '--- K2';
+SELECT 'K2 global' corte, COUNT(*) pares, AVG(pb-pl) reduccion_prom, 100.0*SUM(CASE WHEN pb-pl>=6 THEN 1 ELSE 0 END)/COUNT(*) pct_respondedores FROM #pares WHERE inst='CMAI';
+-- Vínculo evaluación ↔ historial de sesiones (dimensiones Música, Intervención y Cuidador «Parcial»)
+SELECT 'K2 vínculo con sesiones en el periodo basal→seguimiento' corte, COUNT(*) pares,
+       SUM(CASE WHEN x.ses>0 THEN 1 ELSE 0 END) con_sesiones, SUM(CASE WHEN x.ses>=3 THEN 1 ELSE 0 END) con_3_o_mas, SUM(CASE WHEN x.resp>0 THEN 1 ELSE 0 END) con_responsable,
+       AVG(x.ses*1.0) ses_prom, AVG(x.min_total*1.0) minutos_prom
+FROM #pares p CROSS APPLY (SELECT COUNT(*) ses, COUNT(DISTINCT s.id_responsable) resp, SUM(s.minutos) min_total FROM #ses s WHERE s.id_paciente=p.id_paciente AND s.fecha>=p.fb AND s.fecha<=p.fl) x WHERE p.inst='CMAI';
+SELECT 'K2 por cantidad de sesiones recibidas (dosis)' corte, CASE WHEN x.ses=0 THEN '0' WHEN x.ses<=5 THEN '1-5' WHEN x.ses<=10 THEN '6-10' ELSE '11+' END valor, COUNT(*) pares, AVG(p.pb-p.pl) reduccion_prom
+FROM #pares p CROSS APPLY (SELECT COUNT(*) ses FROM #ses s WHERE s.id_paciente=p.id_paciente AND s.fecha>=p.fb AND s.fecha<=p.fl) x WHERE p.inst='CMAI'
+GROUP BY CASE WHEN x.ses=0 THEN '0' WHEN x.ses<=5 THEN '1-5' WHEN x.ses<=10 THEN '6-10' ELSE '11+' END ORDER BY 2;
+SELECT 'K2 por actividad predominante en el periodo' corte, y.tipo_actividad valor, COUNT(*) pares, AVG(p.pb-p.pl) reduccion_prom
+FROM #pares p CROSS APPLY (SELECT TOP 1 s.tipo_actividad FROM #ses s WHERE s.id_paciente=p.id_paciente AND s.fecha>=p.fb AND s.fecha<=p.fl GROUP BY s.tipo_actividad ORDER BY COUNT(*) DESC) y WHERE p.inst='CMAI' GROUP BY y.tipo_actividad;
+SELECT 'K2 por año del seguimiento (Tiempo)' corte, YEAR(fl) valor, COUNT(*) pares, AVG(pb-pl) reduccion_prom FROM #pares WHERE inst='CMAI' GROUP BY YEAR(fl) ORDER BY 2;
+SELECT 'K2 por sexo (Paciente)' corte, pa.sexo valor, COUNT(*) pares, AVG(p.pb-p.pl) reduccion_prom FROM #pares p JOIN paciente pa ON pa.id_paciente=p.id_paciente WHERE p.inst='CMAI' GROUP BY pa.sexo;
+-- CMAI por grupo de conductas: no existe columna ni tabla de subpuntajes
+SELECT 'K2 por grupo de conductas' corte, COUNT(*) columnas_de_subpuntaje_en_el_OLTP FROM sys.columns c JOIN sys.tables t ON t.object_id=c.object_id WHERE c.name LIKE '%grupo%' OR c.name LIKE '%subescala%' OR c.name LIKE '%dominio%';
+
+/* ======================= K3 · Reducción promedio de síntomas depresivos (CSDD) ======================= */
+PRINT '--- K3';
+SELECT 'K3 global' corte, COUNT(*) pares, AVG(pb-pl) reduccion_prom, SUM(CASE WHEN pb>10 THEN 1 ELSE 0 END) basal_mayor_10, SUM(CASE WHEN pb>10 AND pl<=10 THEN 1 ELSE 0 END) cruzan, 100.0*SUM(CASE WHEN pb>10 AND pl<=10 THEN 1 ELSE 0 END)/NULLIF(SUM(CASE WHEN pb>10 THEN 1 ELSE 0 END),0) pct_cruce FROM #pares WHERE inst='CSDD';
+SELECT 'K3: mismas fechas basal/seguimiento que el CMAI' corte, COUNT(*) pares_con_mismas_fechas FROM #pares a JOIN #pares b ON b.id_paciente=a.id_paciente AND b.inst='CSDD' AND b.fb=a.fb AND b.fl=a.fl WHERE a.inst='CMAI';
+SELECT 'K3 por año del seguimiento (Tiempo)' corte, YEAR(fl) valor, COUNT(*) pares, AVG(pb-pl) reduccion_prom FROM #pares WHERE inst='CSDD' GROUP BY YEAR(fl) ORDER BY 2;
+
+/* ======================= K4 · Tasa de adherencia a la intervención ======================= */
+PRINT '--- K4';
+IF OBJECT_ID('tempdb..#sem') IS NOT NULL DROP TABLE #sem;
+-- Paciente-semana ISO con sesiones: sesiones y minutos (numerador de la dosis)
+SELECT id_paciente, DATEADD(day, -(DATEPART(weekday, fecha)+5)%7, fecha) lunes, COUNT(*) ses, SUM(minutos) mins,
+       CASE WHEN COUNT(*)>2 AND SUM(minutos)>=30 THEN 1 ELSE 0 END cumple
+INTO #sem FROM #ses GROUP BY id_paciente, DATEADD(day, -(DATEPART(weekday, fecha)+5)%7, fecha);
+SELECT 'K4 numerador: paciente-semana que cumplen la dosis' corte, COUNT(*) paciente_semana_con_sesion, SUM(cumple) cumplen FROM #sem;
+-- Denominador A: pacientes «en el programa» según ingreso/salida
+IF OBJECT_ID('tempdb..#semanas') IS NOT NULL DROP TABLE #semanas;
+WITH n AS (SELECT TOP (160) ROW_NUMBER() OVER (ORDER BY (SELECT 1))-1 k FROM sys.all_objects)
+SELECT DATEADD(week, k, CAST('2022-01-03' AS date)) lunes INTO #semanas FROM n;
+SELECT 'K4 denominador A: inscritos (ingreso–salida) por semana' corte, COUNT(*) paciente_semana_inscritos,
+       (SELECT SUM(cumple) FROM #sem) cumplen, 100.0*(SELECT SUM(cumple) FROM #sem)/COUNT(*) k4_pct
+FROM #semanas w JOIN paciente p ON p.fecha_ingreso_programa<=DATEADD(day,6,w.lunes) AND (p.fecha_salida_programa IS NULL OR p.fecha_salida_programa>=w.lunes);
+-- Denominador B: solo semanas con al menos una sesión
+SELECT 'K4 denominador B: semanas con al menos una sesión' corte, COUNT(*) paciente_semana, SUM(cumple) cumplen, 100.0*SUM(cumple)/COUNT(*) k4_pct FROM #sem;
+-- Denominador C: semanas entre la primera y la última sesión de cada paciente
+SELECT 'K4 denominador C: semanas entre primera y última sesión' corte, SUM(DATEDIFF(week, mn, mx)+1) paciente_semana, (SELECT SUM(cumple) FROM #sem) cumplen,
+       100.0*(SELECT SUM(cumple) FROM #sem)/SUM(DATEDIFF(week, mn, mx)+1) k4_pct
+FROM (SELECT id_paciente, MIN(lunes) mn, MAX(lunes) mx FROM #sem GROUP BY id_paciente) z;
+SELECT 'K4: ¿existe en el OLTP un dato que distinga «en intervención sin sesiones» de «fuera de intervención»?' corte,
+       COUNT(*) columnas_candidatas FROM sys.columns c WHERE c.name LIKE '%vigencia%' OR c.name LIKE '%cobertura_registro%' OR c.name LIKE '%programa%' AND c.name NOT LIKE '%fecha%';
+
+/* ======================= K5 · Puntaje cognitivo promedio (MMSE) ======================= */
+PRINT '--- K5';
+IF OBJECT_ID('tempdb..#mmse') IS NOT NULL DROP TABLE #mmse;
+SELECT e.id_paciente, r.puntuacion_obtenida p, CAST(e.fecha_hora_evaluacion AS date) f,
+       ROW_NUMBER() OVER (PARTITION BY e.id_paciente ORDER BY e.fecha_hora_evaluacion DESC) rn_ult,
+       ROW_NUMBER() OVER (PARTITION BY e.id_paciente ORDER BY e.fecha_hora_evaluacion ASC) rn_pri,
+       COUNT(*) OVER (PARTITION BY e.id_paciente) n
+INTO #mmse FROM resultado_evaluacion r JOIN evaluacion_paciente e ON e.id_evaluacion_paciente=r.id_evaluacion_paciente
+JOIN instrumento_evaluacion i ON i.id_instrumento_evaluacion=r.id_instrumento_evaluacion WHERE i.codigo_instrumento='MMSE' AND r.estado_puntaje='VALIDO';
+SELECT 'K5 global' corte, COUNT(*) pacientes, AVG(p) promedio_ultimo FROM #mmse WHERE rn_ult=1;
+SELECT 'K5 variación (último − primero, dos evaluaciones distintas)' corte, COUNT(*) pacientes, AVG(u.p-pr.p) variacion FROM #mmse u JOIN #mmse pr ON pr.id_paciente=u.id_paciente AND pr.rn_pri=1 WHERE u.rn_ult=1 AND u.n>=2 AND u.f<>pr.f;
+SELECT 'K5 por sexo (Paciente)' corte, pa.sexo valor, COUNT(*) pacientes, AVG(m.p) promedio_ultimo FROM #mmse m JOIN paciente pa ON pa.id_paciente=m.id_paciente WHERE m.rn_ult=1 GROUP BY pa.sexo;
+SELECT 'K5 por etapa (último estado cognitivo, Paciente)' corte, d.estado_cognitivo valor, COUNT(*) pacientes, AVG(m.p) promedio_ultimo
+FROM #mmse m CROSS APPLY (SELECT TOP 1 estado_cognitivo FROM diagnostico_paciente dp WHERE dp.id_paciente=m.id_paciente ORDER BY fecha_diagnostico DESC, id_diagnostico_paciente DESC) d WHERE m.rn_ult=1 GROUP BY d.estado_cognitivo;
+SELECT 'K5 por año del último MMSE (Tiempo)' corte, YEAR(f) valor, COUNT(*) pacientes, AVG(p) promedio_ultimo FROM #mmse WHERE rn_ult=1 GROUP BY YEAR(f) ORDER BY 2;
+SELECT 'K5 pacientes sin ningún MMSE válido' corte, COUNT(*) pacientes FROM paciente p WHERE NOT EXISTS (SELECT 1 FROM #mmse m WHERE m.id_paciente=p.id_paciente);
+
+/* ======================= K6 · Tiempo promedio de respuesta emocional ======================= */
+PRINT '--- K6';
+SELECT 'K6 global' corte, AVG(minutos_hasta_primera_respuesta) minutos_prom, COUNT(minutos_hasta_primera_respuesta) con_latencia,
+       100.0*SUM(CASE WHEN estado_respuesta_positiva='SIN_RESPUESTA' THEN 1 ELSE 0 END)/SUM(CASE WHEN estado_respuesta_positiva IN ('SIN_RESPUESTA','OBSERVADA') THEN 1 ELSE 0 END) pct_sin_respuesta FROM #ses;
+SELECT 'K6 por actividad (Intervención)' corte, tipo_actividad valor, AVG(minutos_hasta_primera_respuesta) minutos_prom, COUNT(minutos_hasta_primera_respuesta) con_latencia FROM #ses GROUP BY tipo_actividad;
+SELECT 'K6 por cargo del responsable (Cuidador)' corte, u.cargo_operativo valor, AVG(s.minutos_hasta_primera_respuesta) minutos_prom, COUNT(s.minutos_hasta_primera_respuesta) con_latencia FROM #ses s JOIN usuario_sistema u ON u.id_usuario_sistema=s.id_responsable GROUP BY u.cargo_operativo;
+SELECT TOP 5 'K6 por género (Música)' corte, em.nombre_etiqueta valor, AVG(s.minutos_hasta_primera_respuesta) minutos_prom, COUNT(DISTINCT s.id_participacion_sesion) participaciones
+FROM #ses s JOIN exposicion_musical e ON e.id_participacion_sesion=s.id_participacion_sesion JOIN cancion_etiqueta ce ON ce.id_cancion=e.id_cancion JOIN etiqueta_musical em ON em.id_etiqueta_musical=ce.id_etiqueta_musical AND em.tipo_etiqueta='GENERO'
+WHERE s.minutos_hasta_primera_respuesta IS NOT NULL GROUP BY em.nombre_etiqueta ORDER BY 4 DESC;
+SELECT 'K6 por año (Tiempo)' corte, YEAR(fecha) valor, AVG(minutos_hasta_primera_respuesta) minutos_prom FROM #ses GROUP BY YEAR(fecha) ORDER BY 2;
+
+/* ======================= K7 · Reducción promedio de episodios de agitación ======================= */
+PRINT '--- K7';
+IF OBJECT_ID('tempdb..#q') IS NOT NULL DROP TABLE #q;
+SELECT id_paciente, YEAR(fecha_turno)*10+DATEPART(quarter,fecha_turno) qk, MIN(fecha_turno) f_ini, MAX(fecha_turno) f_fin, COUNT(*) turnos, SUM(total_episodios) epi
+INTO #q FROM agitacion_turno WHERE total_episodios IS NOT NULL AND cobertura_observacion='OBSERVADO' GROUP BY id_paciente, YEAR(fecha_turno)*10+DATEPART(quarter,fecha_turno);
+IF OBJECT_ID('tempdb..#k7') IS NOT NULL DROP TABLE #k7;
+WITH r AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY id_paciente ORDER BY qk ASC) a, ROW_NUMBER() OVER (PARTITION BY id_paciente ORDER BY qk DESC) d FROM #q)
+SELECT i.id_paciente, i.qk qk_ini, f.qk qk_fin, i.epi*1.0/i.turnos tasa_ini, f.epi*1.0/f.turnos tasa_fin, i.f_ini, f.f_fin INTO #k7 FROM r i JOIN r f ON f.id_paciente=i.id_paciente AND f.d=1 WHERE i.a=1 AND i.qk<>f.qk;
+SELECT 'K7 global' corte, COUNT(*) pacientes, AVG(tasa_ini-tasa_fin) diferencia_prom FROM #k7;
+SELECT 'K7 por sexo (Paciente)' corte, pa.sexo valor, COUNT(*) pacientes, AVG(k.tasa_ini-k.tasa_fin) diferencia_prom FROM #k7 k JOIN paciente pa ON pa.id_paciente=k.id_paciente GROUP BY pa.sexo;
+SELECT 'K7 por tipo de turno (Tiempo/turno)' corte, a.tipo_turno valor, COUNT(*) turnos, AVG(a.total_episodios*1.0) episodios_por_turno FROM agitacion_turno a WHERE a.total_episodios IS NOT NULL GROUP BY a.tipo_turno;
+SELECT 'K7 por cargo del responsable (Cuidador)' corte, u.cargo_operativo valor, COUNT(*) turnos, AVG(a.total_episodios*1.0) episodios_por_turno FROM agitacion_turno a JOIN usuario_sistema u ON u.id_usuario_sistema=a.id_responsable WHERE a.total_episodios IS NOT NULL GROUP BY u.cargo_operativo;
+-- Vínculo trimestre ↔ exposición documentada (Música/Intervención «Parcial»)
+SELECT 'K7 vínculo con sesiones en el trimestre' corte, COUNT(*) paciente_trimestre, SUM(x.hay) con_sesion_documentada
+FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM #ses s WHERE s.id_paciente=q.id_paciente AND s.fecha BETWEEN q.f_ini AND q.f_fin) THEN 1 ELSE 0 END hay FROM #q q) x;
+SELECT 'K7 turnos con sesión del mismo paciente el mismo día' corte, COUNT(*) turnos, SUM(x.hay) con_sesion_ese_dia
+FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM #ses s WHERE s.id_paciente=a.id_paciente AND s.fecha=a.fecha_turno) THEN 1 ELSE 0 END hay FROM agitacion_turno a) x;
