@@ -1,5 +1,7 @@
 # Cumplimiento del OLTP frente a la Hoja Maestra: resumen
 
+> **Nota (2026-11-26).** Esta revisión se hizo contra la hoja maestra anterior (commit `b7bec70`). Después se adaptaron los formularios al OLTP; ver `docs/Cambios_Hoja_Maestra_Adaptacion_OLTP.md`. Los números de abajo describen ese momento.
+
 **Resultado:** el OLTP `BD_Musicoterapia_Alzheimer` **no cumple por completo** la hoja maestra. De 124 ítems verificados: **69 cumplen (55,6 %)**, **26 cumplen parcialmente (21,0 %)** y **29 no cumplen (23,4 %)**. Se verificaron el esquema, las restricciones y los datos reales (solo lectura; el OLTP no se modificó).
 
 ## Qué hay en esta carpeta

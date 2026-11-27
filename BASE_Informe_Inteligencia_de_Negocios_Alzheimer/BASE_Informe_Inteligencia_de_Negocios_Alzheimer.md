@@ -115,6 +115,8 @@ El capítulo relaciona los datos de entrada con la hoja de gestión. Los formula
 
 Los requerimientos de información se organizan por paciente, música, sesión y evaluación periódica. Las tablas identifican el origen de cada campo y el rol responsable de registrarlo. Los formularios correspondientes se presentan en la sección 4.7.
 
+> **Nota de adaptación al OLTP (26/11/2026).** Las tablas 4.2.1 a 4.2.7 conservan los requerimientos tal como surgieron de la revisión documental. Los formularios de la sección 4.7 se adaptaron para registrar solo lo que almacena el OLTP `BD_Musicoterapia_Alzheimer`; cuando difieren de estas tablas, prevalecen los formularios de 4.7. Ver `docs/Cambios_Hoja_Maestra_Adaptacion_OLTP.md`.
+
 ## 4.2.1 Datos del paciente
 
 | **Campo**                         | **Valores o escala**                                                                                          | **Origen**                                                                                    | **Quién registra** |
@@ -357,42 +359,94 @@ Las figuras 1 a 4 presentan el grano, las dimensiones y las medidas para el aná
 
 Los formularios identifican su procedencia y los datos que alimentan la hoja de gestión. Para las evaluaciones clínicas se registran los puntajes mediante fichas de transcripción. La aplicación de los ítems se realiza con la versión autorizada de cada escala.
 
-| **Ficha**                    | **Dato que aporta**                                                                                                   | **Indicador y reporte**                      |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| FR01 · Perfil y preferencias | Código, edad, sexo, diagnóstico, etapa y preferencias para caracterización y filtros.                                 | Dimensión paciente · RP01–RP04               |
-| FR02 · Música utilizada      | Sesión, paciente y pista o lista utilizada para identificar la exposición musical.                                    | Segmentación de K1 y K6 · RP01               |
-| FR03 · Diario de sesión      | Experiencia registrada, actividad, asistencia y horas. La sección local añade inicio de música y respuesta observada. | K1, K6 y datos de origen de K4 · RP01 y RP03 |
-| FR04 · Control semanal       | Total de pacientes en intervención, sesiones realizadas y minutos acumulados.                                         | K4 · RP03                                    |
-| FR05 · Registro CMAI         | Puntaje total inicial y de seguimiento, fechas y ventana de observación.                                              | K2 · RP02                                    |
-| FR06 · Registro CSDD         | Puntaje total inicial y de seguimiento y fechas de evaluación.                                                        | K3 · RP02                                    |
-| FR07 · Registro MMSE         | Puntaje total, paciente, fecha y versión aplicada.                                                                    | K5 · RP02                                    |
-| FR08 · Agitación por turno   | Episodios, turno observado, fecha y responsable.                                                                      | K7 · RP04                                    |
+> **Adaptación al OLTP (26/11/2026).** Los formularios FR01, FR02, FR03 y FR05 a FR08 se adaptaron a lo que almacena el OLTP `BD_Musicoterapia_Alzheimer`: cada campo corresponde a una columna de la base y no se piden datos que la base no guarda. Cuando la versión anterior de un formulario y el OLTP diferían, prevalece el OLTP. El detalle de cada cambio está en `docs/Cambios_Hoja_Maestra_Adaptacion_OLTP.md`.
+>
+> **Pendiente de decisión (sin modificar).** FR04, el KPI 4 (adherencia), el reporte RP03 y la Figura 2 quedan como estaban: el OLTP no registra qué pacientes están «en intervención» cada semana, por lo que el denominador del KPI 4 no puede obtenerse de forma fiable (`docs/Verificacion_KPIs_OLTP.md`). Igual ocurre con «CMAI por grupo de conductas» en los campos del KPI 2, porque el OLTP guarda solo el puntaje total.
+
+| **Ficha** | **Dato que aporta** | **Indicador y reporte** |
+| --- | --- | --- |
+| FR01 · Perfil clínico y de visita | Código, sexo, fecha de ingreso, centro, y por visita: edad, educación, diagnóstico, estado cognitivo, síntomas, medicación y perfil genético, para caracterización y filtros. | Dimensión paciente · RP01–RP04 |
+| FR02 · Música utilizada | Sesión, paciente, lista y pistas reproducidas (orden, hora de inicio y de fin) para identificar la exposición musical. | Segmentación de K1 y K6 · RP01 |
+| FR03 · Diario de sesión | Experiencia registrada, actividad, participación y horas. La sección local añade inicio de música, respuesta observada con su tipo y puntaje breve de agitación. | K1, K6 y datos de origen de K4 · RP01 y RP03 |
+| FR04 · Control semanal | Total de pacientes en intervención, sesiones realizadas y minutos acumulados. | K4 · RP03 |
+| FR05 · Registro CMAI | Puntaje total inicial y de seguimiento, fechas y ventana de observación. | K2 · RP02 |
+| FR06 · Registro CSDD | Puntaje total inicial y de seguimiento y fechas de evaluación. | K3 · RP02 |
+| FR07 · Registro MMSE | Puntaje total, paciente, fecha y visita clínica; registra también MoCA, CDR y GDS de la misma visita. | K5 · RP02 |
+| FR08 · Agitación por turno | Total de episodios, turno observado, cobertura, fecha y responsable. | K7 · RP04 |
 
 RP01 = respuesta por sesión. RP02 = evolución de evaluaciones. RP03 = seguimiento de adherencia. RP04 = agitación por turno.
 
-El código de paciente vincula los registros de las distintas fichas. El código de sesión relaciona el diario con la música utilizada. Cada ficha identifica su fuente y conserva la trazabilidad del registro.
+El código de paciente vincula los registros de las distintas fichas. El código de sesión relaciona el diario con la música utilizada. Cada ficha identifica al responsable que la registra.
 
-### **FR01 Perfil y preferencias musicales**
+### **FR01 Perfil clínico y de visita**
 
-Adaptado de los datos iniciales de HOMESIDE y ALMUTH y del protocolo de música individualizada de Gerdner.
+Adaptado de los datos iniciales de HOMESIDE y ALMUTH.
 
-[Baker et al. (2019), HOMESIDE](https://pmc.ncbi.nlm.nih.gov/articles/PMC6886975/) · [Flo et al. (2022), ALMUTH](https://doi.org/10.1371/journal.pone.0270682) · [Gerdner (2012)](https://pmc.ncbi.nlm.nih.gov/articles/PMC3782173/)
+[Baker et al. (2019), HOMESIDE](https://pmc.ncbi.nlm.nih.gov/articles/PMC6886975/) · [Flo et al. (2022), ALMUTH](https://doi.org/10.1371/journal.pone.0270682)
 
-Completar al ingreso. Actualizar cuando cambien las preferencias o la información disponible en el registro clínico.
+> **Adaptado al OLTP.** Se agregan: centro de atención, estado civil, tipo de residencia, años de educación, estado cognitivo, síntomas de la visita, medicación por visita y perfil genético. Dejan de registrarse (el OLTP no los almacena): código CIE-10, BIMS, enfermedades previas, tabaquismo, Gold-MSI, historia y preferencias musicales, fuente de las preferencias y observaciones.
 
-| **Campo**                                | **Registro**                                                                                                                                               |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Código de paciente / fecha de registro   | \_**\_**\_**\_**\_**\_**\_**\_** / \__**/ \_**_ / \_**\_**                                                                                                 |
-| Edad / sexo registrado                   | \_**\_** años / \_**\_**\_**\_**\_**\_**\_**\_**                                                                                                           |
-| Diagnóstico registrado / código CIE-10   | \_**\_**\_**\_**\_**\_**\_**\_** / \_**\_**\____                                                                                                           |
-| Etapa registrada / fuente                | ☐ Leve ☐ Moderada ☐ Otra ☐ No consta<br>Fuente o evaluación: \_**\_**\_**\_**\_**\_**                                                                      |
-| Medicación, si consta                    | ☐ Antipsicóticos ☐ Antidepresivos ☐ Ansiolíticos<br>☐ Ninguna de las anteriores ☐ No consta                                                                |
-| Datos de contexto, si constan            | Educación: \_**\_**\____ Tabaquismo: \_**\_**\__**<br>Antecedentes: \_**\_**\_**\___\__ Gold-MSI: \_**\_**                                                 |
-| Fuente de las preferencias               | ☐ Paciente ☐ Familiar ☐ Cuidador ☐ Otra: \_**\_**\____                                                                                                     |
-| Antecedentes musicales                   | Música que escuchaba, cantaba o tocaba: \_**\_**\_**\_**\_**\_**<br>\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__            |
-| Géneros, artistas o canciones preferidos | \_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__<br>\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__ |
-| Música que prefiere evitar               | \_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__                                                                                |
-| Observaciones / responsable              | \_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__<br>Código del responsable: \_**\_**\_**\_**\_**\_**                            |
+Completar la sección A al ingreso. Completar las secciones B a F en cada visita clínica. La gravedad se obtiene del estado cognitivo (sección C) y del CDR registrado en FR07.
+
+**A. Paciente**
+
+| **Campo** | **Registro** |
+| --- | --- |
+| Código de paciente / fecha de ingreso al programa | \_\_\_\_\_\_\_\_\_\_ / \_\_/\_\_/\_\_\_\_ |
+| Sexo registrado | ☐ Femenino ☐ Masculino ☐ No especificado |
+| Fecha de salida del programa, si corresponde | \_\_/\_\_/\_\_\_\_ |
+| Responsable del registro (código) | \_\_\_\_\_\_\_\_\_\_ |
+
+**B. Visita clínica**
+
+| **Campo** | **Registro** |
+| --- | --- |
+| Número de visita / fecha | \_\_\_\_ / \_\_/\_\_/\_\_\_\_ |
+| Centro de atención (código) | \_\_\_\_\_\_\_\_\_\_ |
+| Edad en la visita | \_\_\_\_ años |
+| Años de educación completados | \_\_\_\_ años |
+| Estado civil | ☐ Casado ☐ Soltero ☐ Viudo ☐ Divorciado ☐ Separado |
+| Tipo de residencia | ☐ Domicilio propio ☐ Residencia asistida |
+| Responsable del registro (código) | \_\_\_\_\_\_\_\_\_\_ |
+
+**C. Diagnóstico de la visita**
+
+| **Campo** | **Registro** |
+| --- | --- |
+| Diagnóstico registrado | ☐ Enfermedad de Alzheimer ☐ Deterioro cognitivo ☐ Otro: \_\_\_\_\_\_\_\_\_\_ |
+| Estado cognitivo | ☐ Deterioro leve ☐ Demencia ☐ Otro: \_\_\_\_\_\_\_\_\_\_ |
+| Diagnóstico de Alzheimer / papel en el diagnóstico | ☐ Sí ☐ No / ☐ Principal ☐ Contribuyente |
+| Fecha del diagnóstico | \_\_/\_\_/\_\_\_\_ |
+
+**D. Síntomas de la visita**
+
+| **Síntoma** | **¿Presenta?** | **Severidad, si presenta** |
+| --- | --- | --- |
+| Agitación | ☐ Sí ☐ No | ☐ Leve ☐ Moderada ☐ Grave |
+| Apatía | ☐ Sí ☐ No | ☐ Leve ☐ Moderada ☐ Grave |
+| Ansiedad | ☐ Sí ☐ No | ☐ Leve ☐ Moderada ☐ Grave |
+| Depresión | ☐ Sí ☐ No | ☐ Leve ☐ Moderada ☐ Grave |
+
+**E. Medicación de la visita**
+
+| **Medicamento (nombre según el catálogo del sistema)** |
+| --- |
+|  |
+|  |
+|  |
+|  |
+|  |
+|  |
+
+Anotar un medicamento por fila. El sistema no distingue «ninguna» de «no consta»: una visita sin medicamentos queda sin filas. La clase terapéutica (antipsicótico, antidepresivo, ansiolítico) no se registra.
+
+**F. Perfil genético, si consta**
+
+| **Campo** | **Registro** |
+| --- | --- |
+| Código de genotipo APOE (1 a 6) / cantidad de alelos e4 | \_\_\_\_ / ☐ 0 ☐ 1 ☐ 2 |
+
+Es un dato sensible: registrarlo solo si consta en el registro clínico.
 
 ### **FR02 Música utilizada en la sesión**
 
@@ -400,25 +454,27 @@ Adaptado del registro de metadatos musicales y uso del programa descrito en METR
 
 [Protocolo METRIcAL v3.0](https://cdn.clinicaltrials.gov/large-docs/44/NCT03821844/Prot_SAP_000.pdf)
 
-Completar una fila por pista o lista utilizada. Usar el mismo código de sesión y de paciente del diario FR03.
+> **Adaptado al OLTP.** Se registra la lista de reproducción de la sesión, el orden y las horas de inicio y de fin de cada pista. La duración de la pista y el número de reproducciones se calculan a partir de esas filas. Dejan de registrarse: el campo «Uso de música» (pista identificada, lista identificada, música sin detalle, sesión sin música), la duración y las reproducciones como datos escritos.
 
-| **Campo**                             | **Registro**                                                                          |
-| ------------------------------------- | ------------------------------------------------------------------------------------- |
-| Código de paciente / código de sesión | \_**\_**\_**\_**\_**\_**\_**\_** / \_**\_**\_**\_**\_**\_**\_**\_**                   |
-| Fecha / responsable                   | \__**/ \_**_ / \_**\_** / \_**\_**\_**\_**\_**\_**\_**\_**                            |
-| Uso de música                         | ☐ Pista identificada ☐ Lista identificada<br>☐ Música sin detalle ☐ Sesión sin música |
+Completar una fila por cada pista reproducida a un participante. Usar el mismo código de sesión y de paciente del diario FR03.
 
-| **Código o título de pista / lista** | **Artista** | **Álbum** | **Género** | **Duración de pista** | **Reproducciones** |
-| ------------------------------------ | ----------- | --------- | ---------- | --------------------- | ------------------ |
-|                                      |             |           |            |                       |                    |
-|                                      |             |           |            |                       |                    |
-|                                      |             |           |            |                       |                    |
-|                                      |             |           |            |                       |                    |
-|                                      |             |           |            |                       |                    |
-|                                      |             |           |            |                       |                    |
-|                                      |             |           |            |                       |                    |
+| **Campo** | **Registro** |
+| --- | --- |
+| Código de paciente / código de sesión | \_\_\_\_\_\_\_\_\_\_ / \_\_\_\_\_\_\_\_\_\_ |
+| Fecha / responsable | \_\_/\_\_/\_\_\_\_ / \_\_\_\_\_\_\_\_\_\_ |
+| Lista de reproducción | Nombre: \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ |
 
-Registrar duración y reproducciones cuando estén disponibles. El tiempo de la pista y el tiempo de sesión se registran por separado.
+| **Orden** | **Título de la pista** | **Artista** | **Álbum** | **Género** | **Año de publicación** | **Inicio** | **Fin** |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+|  |  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |  |
+
+Registrar el orden de reproducción y la hora de inicio y de fin de cada pista. El tiempo de la pista y el tiempo de sesión se registran por separado. Cada pista se da de alta una sola vez en el catálogo con su título, álbum, año de publicación, al menos un artista y un género; si se conocen, también su valencia y activación (escala de 1 a 9) y si tiene letra.
 
 ### **FR03 Diario de sesión**
 
@@ -426,39 +482,42 @@ Adaptado del diario para cuidadores descrito en HOMESIDE. La sección de observa
 
 [Baker et al. (2019), HOMESIDE](https://pmc.ncbi.nlm.nih.gov/articles/PMC6886975/)
 
+> **Adaptado al OLTP.** La asistencia pasa a «participación» (completa, interrumpida, ausente) con ingreso y salida del paciente y motivo de interrupción. El tipo de actividad se limita a escucha, canto y estimulación sensorial. Se agrega el tipo de respuesta observada. Dejan de registrarse: las marcas «sin música» y «hora no registrada», la opción «otra o combinada» y los cuatro grupos del puntaje breve de agitación (queda el total).
+
 El cuidador completa una ficha por participante y sesión. Si la sesión fue grupal, el código de sesión es común y el código de paciente distingue cada registro.
 
-| **Campo**                              | **Registro**                                                                                          |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Código de sesión / paciente / cuidador | \_**\_**\_**\_**\__/ \_**\_**\_**\_**\__ / \_**\_**\_**\_**\__                                        |
-| Fecha / inicio / fin                   | \__**/ \_**_ / \_**\_** Inicio \_**\_:_\_** Fin \_**\_:_\_**                                          |
-| Asistencia / modalidad                 | ☐ Asistió ☐ No asistió \| ☐ Individual ☐ Grupal                                                       |
-| Tipo de actividad                      | ☐ Escucha ☐ Canto ☐ Estimulación sensorial<br>☐ Otra o combinada: \_**\_**\_**\_**\_**\_**\_**\_**\__ |
-| Experiencia durante la sesión          | ☐ Negativa ☐ Neutra ☐ Positiva ☐ No sabe                                                              |
-| Efecto durante el resto del día        | ☐ Negativo ☐ Neutro ☐ Positivo ☐ No sabe                                                              |
-| Comentarios                            | \_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__                           |
+| **Campo** | **Registro** |
+| --- | --- |
+| Código de sesión / paciente / cuidador | \_\_\_\_\_\_\_\_\_\_ / \_\_\_\_\_\_\_\_\_\_ / \_\_\_\_\_\_\_\_\_\_ |
+| Fecha / inicio / fin de la sesión | \_\_/\_\_/\_\_\_\_ Inicio \_\_:\_\_ Fin \_\_:\_\_ |
+| Ingreso y salida del paciente | Ingreso \_\_:\_\_ Salida \_\_:\_\_ |
+| Participación / modalidad | ☐ Completa ☐ Interrumpida ☐ Ausente \| ☐ Individual ☐ Grupal |
+| Motivo de la interrupción | \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ |
+| Tipo de actividad | ☐ Escucha ☐ Canto ☐ Estimulación sensorial |
+| Experiencia durante la sesión | ☐ Negativa ☐ Neutra ☐ Positiva ☐ No sabe |
+| Efecto durante el resto del día | ☐ Negativo ☐ Neutro ☐ Positivo ☐ No sabe |
+| Comentarios | \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ |
 
 **Observación complementaria del proyecto**
 
-| **Campo**                          | **Registro**                                                 |
-| ---------------------------------- | ------------------------------------------------------------ |
-| Hora de inicio de la música        | \_**\_:_\_** ☐ Sin música ☐ Hora no registrada               |
-| Primera respuesta positiva         | ☐ Observada ☐ Sin respuesta observada ☐ No se observó        |
-| Hora de primera respuesta / tiempo | \_**\_:_\_** / \_**\_** minutos desde el inicio de la música |
+| **Campo** | **Registro** |
+| --- | --- |
+| Hora de inicio de la música | \_\_:\_\_ |
+| Primera respuesta positiva | ☐ Observada ☐ Sin respuesta observada ☐ No se observó |
+| Hora de primera respuesta / tiempo | \_\_:\_\_ / \_\_\_\_ minutos desde el inicio de la música |
+| Tipo de respuesta observada | ☐ Sonrisa ☐ Alegría ☐ Canto ☐ Movimiento ☐ Participación ☐ Calma |
+| Pista en curso (orden) / observador (código) | \_\_\_\_ / \_\_\_\_\_\_\_\_\_\_ |
+| Descripción de la respuesta | \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ |
 
-Registrar «sin respuesta observada» si se observó la sesión y no hubo respuesta positiva. Dejar el tiempo en blanco si no se registró respuesta. Cero minutos corresponde a una respuesta inmediata observada.
+Registrar «sin respuesta observada» si se observó la sesión y no hubo respuesta positiva. Dejar el tiempo en blanco si no se registró respuesta. Cero minutos corresponde a una respuesta inmediata observada. La hora de inicio de la música cae dentro de la sesión; si no consta, se deja en blanco y el sistema no distingue entre «sin música» y «hora no registrada».
 
 **Puntaje breve de agitación del proyecto**
 
-| **Grupo de conducta**           | **Antes (0–4)** | **Después (0–4)** |
-| ------------------------------- | --------------- | ----------------- |
-| Alteraciones en la vocalización |                 |                   |
-| Agitación motora                |                 |                   |
-| Agresividad                     |                 |                   |
-| Resistencia al cuidado          |                 |                   |
-| Total (0–16)                    |                 |                   |
+| **Registro** | **Antes (0–16)** | **Después (0–16)** |
+| --- | --- | --- |
+| Puntaje total |  |  |
 
-Aplicar la pauta propia descrita en el formulario base. Es un registro complementario de sesión. Los KPI K2 y K7 conservan como insumo el CMAI y el conteo por turno, respectivamente.
+Escala breve de elaboración propia: cuatro grupos de conducta (alteraciones en la vocalización, agitación motora, agresividad y resistencia al cuidado) calificados de 0 a 4. Se registra únicamente el total, antes y después de la sesión; el OLTP no guarda el puntaje de cada grupo. Es un registro complementario de sesión. Los KPI K2 y K7 conservan como insumo el CMAI y el conteo por turno, respectivamente.
 
 ### **FR04 Control semanal de adherencia**
 
@@ -497,18 +556,20 @@ Ficha de transcripción propia. El instrumento de referencia es el CMAI de Cohen
 
 [Referencia de CMAI (1989)](https://doi.org/10.1093/geronj/44.3.m77) · [Protocolo METRIcAL v3.0](https://cdn.clinicaltrials.gov/large-docs/44/NCT03821844/Prot_SAP_000.pdf) · [Catálogo CMAI](https://fairdata.mapi-trust.org/dataset/cohen-mansfield-agitation-inventory)
 
+> **Adaptado al OLTP.** Se agrega la hora de la evaluación, el motivo si no hay puntaje y la forma de cálculo. Dejan de registrarse: la versión o idioma del instrumento, el código del informante, el código del formulario aplicado y las observaciones. La ventana observada termina el día de la evaluación y empieza 7 días antes.
+
 El evaluador transcribe el resultado del instrumento aplicado. Completar una ficha por paciente y evaluación. La periodicidad prevista para el seguimiento del proyecto es de tres meses.
 
-| **Campo**                       | **Registro**                                                                                                                                               |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Código del paciente / fecha     | \_**\_**\_**\_**\_**\_**\_**\_** / \__**/ \_**_ / \_**\_**                                                                                                 |
-| Evaluador / etapa de evaluación | \_**\_**\_**\_**\__ ☐ Inicial ☐ Seguimiento                                                                                                                |
-| Instrumento y versión o idioma  | CMAI de 29 ítems / \_**\_**\_**\_**\_**\_**\_**\_**\__                                                                                                     |
-| Ventana observada / informante  | Desde \_**/\_**/\_**\__ hasta \_**/\_**/\_**\__<br>Código del informante: \_**\_**\____                                                                    |
-| Puntaje total / rango           | \_**\_** puntos (rango 29–203)                                                                                                                             |
-| Estado del puntaje              | ☐ Válido ☐ No evaluable ☐ No consta                                                                                                                        |
-| Código del formulario aplicado  | \_**\_**\_**\_**\_**\_**\_**\_**                                                                                                                           |
-| Observaciones                   | \_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__<br>\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__ |
+| **Campo** | **Registro** |
+| --- | --- |
+| Código del paciente / fecha y hora | \_\_\_\_\_\_\_\_\_\_ / \_\_/\_\_/\_\_\_\_ \_\_:\_\_ |
+| Evaluador / etapa de evaluación | \_\_\_\_\_\_\_\_\_\_ ☐ Inicial ☐ Seguimiento |
+| Instrumento | CMAI de 29 ítems (el sistema asigna la condición «Intervención») |
+| Ventana observada | Desde \_\_/\_\_/\_\_\_\_ hasta \_\_/\_\_/\_\_\_\_ |
+| Puntaje total / rango | \_\_\_\_ puntos (rango 29–203) |
+| Estado del puntaje | ☐ Válido ☐ No evaluable ☐ No consta |
+| Motivo, si no hay puntaje | \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ |
+| Forma de cálculo del puntaje | ☐ Puntuación directa |
 
 ### **FR06 Resultado de síntomas depresivos CSDD**
 
@@ -516,18 +577,20 @@ Ficha de transcripción propia. El instrumento de referencia es la escala Cornel
 
 [Artículo original (1988)](https://doi.org/10.1016/0006-3223%2888%2990038-8) · [Formulario de referencia e instrucciones](https://memorykeepers.org/wp-content/uploads/2023/04/Cornell-Scale-for-Depression-in-Dementia-tool.pdf)
 
+> **Adaptado al OLTP.** Se agrega la hora de la evaluación, el motivo si no hay puntaje y la forma de cálculo. Dejan de registrarse: la versión o idioma, el código del informante, el código del formulario aplicado y las observaciones. El periodo evaluado termina el día de la evaluación y empieza 7 días antes.
+
 El evaluador transcribe el resultado del instrumento aplicado. Completar una ficha por paciente y evaluación. La periodicidad prevista para el seguimiento del proyecto es de tres meses.
 
-| **Campo**                       | **Registro**                                                                                                                                               |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Código del paciente / fecha     | \_**\_**\_**\_**\_**\_**\_**\_** / \__**/ \_**_ / \_**\_**                                                                                                 |
-| Evaluador / etapa de evaluación | \_**\_**\_**\_**\__ ☐ Inicial ☐ Seguimiento                                                                                                                |
-| Instrumento y versión o idioma  | CSDD / Cornell / \_**\_**\_**\_**\_**\_**\_**\_**\__                                                                                                       |
-| Informante / periodo evaluado   | Código: \_**\_**\____ Del \_**/\_**/\_**\__ al \_**/\_**/\_**\__                                                                                           |
-| Puntaje total / rango           | \_**\_** puntos (rango 0–38)                                                                                                                               |
-| Estado del puntaje              | ☐ Válido ☐ No evaluable ☐ No consta                                                                                                                        |
-| Código del formulario aplicado  | \_**\_**\_**\_**\_**\_**\_**\_**                                                                                                                           |
-| Observaciones                   | \_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__<br>\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__ |
+| **Campo** | **Registro** |
+| --- | --- |
+| Código del paciente / fecha y hora | \_\_\_\_\_\_\_\_\_\_ / \_\_/\_\_/\_\_\_\_ \_\_:\_\_ |
+| Evaluador / etapa de evaluación | \_\_\_\_\_\_\_\_\_\_ ☐ Inicial ☐ Seguimiento |
+| Instrumento | CSDD / Cornell de 19 ítems (el sistema asigna la condición «Intervención») |
+| Periodo evaluado | Del \_\_/\_\_/\_\_\_\_ al \_\_/\_\_/\_\_\_\_ |
+| Puntaje total / rango | \_\_\_\_ puntos (rango 0–38) |
+| Estado del puntaje | ☐ Válido ☐ No evaluable ☐ No consta |
+| Motivo, si no hay puntaje | \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ |
+| Forma de cálculo del puntaje | ☐ Puntuación directa |
 
 ### **FR07 Resultado cognitivo MMSE**
 
@@ -535,17 +598,30 @@ Ficha de transcripción propia. El instrumento de referencia es el MMSE de Folst
 
 [Artículo original (1975)](https://doi.org/10.1016/0022-3956%2875%2990026-6) · [Instrumento MMSE (PAR)](https://www.parinc.com/products/MMSE)
 
-El evaluador transcribe el resultado del instrumento aplicado. Completar una ficha por paciente y evaluación. La periodicidad prevista para el seguimiento del proyecto es de tres meses.
+> **Adaptado al OLTP.** La evaluación se registra en la visita clínica, por lo que la periodicidad es la de las visitas (intervalo variable) y no una cadencia fija de tres meses. Se agrega el número de visita, la hora, el motivo si no hay puntaje, la forma de cálculo y los demás instrumentos de la visita (MoCA, CDR, GDS). Dejan de registrarse: la versión o idioma, el código del formulario aplicado y las observaciones.
 
-| **Campo**                       | **Registro**                                                                                                                                               |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Código del paciente / fecha     | \_**\_**\_**\_**\_**\_**\_**\_** / \__**/ \_**_ / \_**\_**                                                                                                 |
-| Evaluador / etapa de evaluación | \_**\_**\_**\_**\__ ☐ Inicial ☐ Seguimiento                                                                                                                |
-| Instrumento y versión o idioma  | MMSE / \_**\_**\_**\_**\_**\_**\_**\_**\__                                                                                                                 |
-| Puntaje total / rango           | \_**\_** puntos (rango 0–30)                                                                                                                               |
-| Estado del puntaje              | ☐ Válido ☐ No evaluable ☐ No consta                                                                                                                        |
-| Código del formulario aplicado  | \_**\_**\_**\_**\_**\_**\_**\_**                                                                                                                           |
-| Observaciones                   | \_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__<br>\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__ |
+El evaluador transcribe el resultado del instrumento aplicado en la visita clínica. Completar una ficha por paciente y visita.
+
+| **Campo** | **Registro** |
+| --- | --- |
+| Código del paciente / fecha y hora | \_\_\_\_\_\_\_\_\_\_ / \_\_/\_\_/\_\_\_\_ \_\_:\_\_ |
+| Evaluador / etapa de evaluación | \_\_\_\_\_\_\_\_\_\_ ☐ Inicial ☐ Seguimiento |
+| Visita clínica (número) | \_\_\_\_ |
+| Instrumento | MMSE |
+| Puntaje total / rango | \_\_\_\_ puntos (rango 0–30) |
+| Estado del puntaje | ☐ Válido ☐ No evaluable ☐ No consta |
+| Motivo, si no hay puntaje | \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ |
+| Forma de cálculo del puntaje | ☐ Puntuación directa |
+
+**Otros instrumentos de la misma visita**
+
+| **Instrumento** | **Rango** | **Puntaje** | **Estado del puntaje** |
+| --- | --- | --- | --- |
+| MoCA | 0–30 | \_\_\_\_ | ☐ Válido ☐ No evaluable ☐ No consta |
+| CDR global | 0; 0,5; 1; 2; 3 | \_\_\_\_ | ☐ Válido ☐ No evaluable ☐ No consta |
+| GDS (opcional) | 0–15 | \_\_\_\_ | ☐ Válido ☐ No evaluable ☐ No consta |
+
+El CDR aporta la gravedad y el MoCA, la caracterización del paciente. El KPI 5 usa solo el MMSE.
 
 ### **FR08 Registro de episodios de agitación por turno**
 
@@ -553,28 +629,18 @@ Ficha de elaboración propia. El conteo de episodios por turno fue definido por 
 
 [Protocolo METRIcAL v3.0](https://cdn.clinicaltrials.gov/large-docs/44/NCT03821844/Prot_SAP_000.pdf)
 
-Completar una ficha por paciente y turno. Si la conducta agitada cesa y vuelve a aparecer, registrar otro episodio.
+> **Adaptado al OLTP.** Se registra solo el total de episodios del turno. Dejan de registrarse: el detalle de cada episodio (inicio, fin o cese, descripción breve) y la marca «dato incompleto», que la cobertura de observación reemplaza.
 
-| **Campo**                         | **Registro**                                                        |
-| --------------------------------- | ------------------------------------------------------------------- |
-| Código del paciente / responsable | \_**\_**\_**\_**\_**\_**\_**\_** / \_**\_**\_**\_**\_**\_**\_**\_** |
-| Fecha / turno                     | \__**/ \_**_ / \_**\_** / \_**\_**\_**\_**\_**\_**\_**\_**\__       |
-| Horario del turno                 | Inicio \_**\_:_\_** Fin \_**\_:_\_**                                |
-| Cobertura de observación          | ☐ Observado ☐ Observación parcial ☐ No observado                    |
+Completar una ficha por paciente y turno. Si la conducta agitada cesa y vuelve a aparecer, contar otro episodio.
 
-| **Episodio** | **Inicio** | **Fin o cese observado** | **Descripción breve** |
-| ------------ | ---------- | ------------------------ | --------------------- |
-| 1            |            |                          |                       |
-| 2            |            |                          |                       |
-| 3            |            |                          |                       |
-| 4            |            |                          |                       |
-| 5            |            |                          |                       |
-| 6            |            |                          |                       |
-
-| **Campo**                    | **Registro**                                                                |
-| ---------------------------- | --------------------------------------------------------------------------- |
-| Total de episodios del turno | \_**\_**\__ ☐ Dato incompleto                                               |
-| Observaciones                | \_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\_**\__ |
+| **Campo** | **Registro** |
+| --- | --- |
+| Código del paciente / responsable | \_\_\_\_\_\_\_\_\_\_ / \_\_\_\_\_\_\_\_\_\_ |
+| Fecha / turno | \_\_/\_\_/\_\_\_\_ / ☐ Mañana ☐ Tarde ☐ Noche |
+| Horario del turno | Inicio \_\_:\_\_ Fin \_\_:\_\_ |
+| Cobertura de observación | ☐ Observado ☐ Observación parcial ☐ No observado |
+| Total de episodios del turno | \_\_\_\_ |
+| Observaciones | \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ |
 
 Registrar 0 si el turno fue observado y no hubo episodios. Si no se observó, dejar el total vacío. Identificar por separado los turnos de observación parcial al preparar la comparación.
 
