@@ -2,6 +2,14 @@
 
 Extraído por consultas de solo lectura a `sys.*` el 2026-11-26 (SQL Server 2025 RTM 17.0.1000.7, `localhost`, autenticación de Windows). 30 tablas de negocio + `sysdiagrams`; sin vistas, procedimientos de negocio ni triggers.
 
+> **Cambios posteriores (2026-11-26).** Las tablas y los conteos de abajo son los de la **extracción original**. Después se aplicaron D-22 a D-25 (scripts en `sql/cambios_oltp/`; detalle en `docs/Cambios_OLTP_D18_D25.md`), con estas diferencias:
+>
+> - **Columnas nuevas** (D-25) en `paciente`, `visita_clinica`, `sesion_musical`, `participacion_sesion`, `observacion_paciente`, `exposicion_musical`, `resultado_evaluacion` y `agitacion_turno`: `fecha_registro` (datetime2, no nula, `DEFAULT SYSDATETIME()`), `fecha_modificacion` (datetime2, nula) y `ficha_origen` (nvarchar(10), no nula, con valor por defecto según la tabla y `CHECK`).
+> - **Restricciones nuevas** (D-23): 10 CHECK de dominio y de reglas entre columnas, 8 CHECK de `ficha_origen` y `UQ_reseval_evaluacion_instrumento`; en total 40 CHECK y 21 UNIQUE, todos confiables.
+> - **Índices nuevos** (D-23): 25 `IX_fk_<tabla>_<columna>` en claves foráneas que no encabezaban ningún índice; con ellos el esquema tiene 33 índices `IX_*` (los otros 8 ya existían).
+> - **Conteos que cambiaron:** `etiqueta_musical` 51 → 46, `cancion_etiqueta` 465 → 469, `lista_reproduccion_cancion` 489 → 485 (D-24); `exposicion_musical` 1 100 544 → 1 021 149, `observacion_paciente` y `clasificacion_observacion` 159 908 → 138 569 (D-22). El resto de las tablas conserva su número de filas.
+> - Se regeneraron valores (no estructura) en `participacion_sesion`, `resultado_evaluacion` y `agitacion_turno`.
+
 
 ## agitacion_turno  
 _453020 filas_

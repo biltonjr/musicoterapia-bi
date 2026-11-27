@@ -140,10 +140,43 @@ WITH r AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY id_paciente ORDER BY qk ASC
 SELECT i.id_paciente, i.qk qk_ini, f.qk qk_fin, i.epi*1.0/i.turnos tasa_ini, f.epi*1.0/f.turnos tasa_fin, i.f_ini, f.f_fin INTO #k7 FROM r i JOIN r f ON f.id_paciente=i.id_paciente AND f.d=1 WHERE i.a=1 AND i.qk<>f.qk;
 SELECT 'K7 global' corte, COUNT(*) pacientes, AVG(tasa_ini-tasa_fin) diferencia_prom FROM #k7;
 SELECT 'K7 por sexo (Paciente)' corte, pa.sexo valor, COUNT(*) pacientes, AVG(k.tasa_ini-k.tasa_fin) diferencia_prom FROM #k7 k JOIN paciente pa ON pa.id_paciente=k.id_paciente GROUP BY pa.sexo;
-SELECT 'K7 por tipo de turno (Tiempo/turno)' corte, a.tipo_turno valor, COUNT(*) turnos, AVG(a.total_episodios*1.0) episodios_por_turno FROM agitacion_turno a WHERE a.total_episodios IS NOT NULL GROUP BY a.tipo_turno;
-SELECT 'K7 por cargo del responsable (Cuidador)' corte, u.cargo_operativo valor, COUNT(*) turnos, AVG(a.total_episodios*1.0) episodios_por_turno FROM agitacion_turno a JOIN usuario_sistema u ON u.id_usuario_sistema=a.id_responsable WHERE a.total_episodios IS NOT NULL GROUP BY u.cargo_operativo;
+SELECT 'K7 por tipo de turno (Tiempo/turno)' corte, a.tipo_turno valor, COUNT(*) turnos, AVG(a.total_episodios*1.0) episodios_por_turno FROM agitacion_turno a WHERE a.total_episodios IS NOT NULL AND a.cobertura_observacion='OBSERVADO' GROUP BY a.tipo_turno;
+SELECT 'K7 por cargo del responsable (Cuidador)' corte, u.cargo_operativo valor, COUNT(*) turnos, AVG(a.total_episodios*1.0) episodios_por_turno FROM agitacion_turno a JOIN usuario_sistema u ON u.id_usuario_sistema=a.id_responsable WHERE a.total_episodios IS NOT NULL AND a.cobertura_observacion='OBSERVADO' GROUP BY u.cargo_operativo;
 -- Vínculo trimestre ↔ exposición documentada (Música/Intervención «Parcial»)
 SELECT 'K7 vínculo con sesiones en el trimestre' corte, COUNT(*) paciente_trimestre, SUM(x.hay) con_sesion_documentada
 FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM #ses s WHERE s.id_paciente=q.id_paciente AND s.fecha BETWEEN q.f_ini AND q.f_fin) THEN 1 ELSE 0 END hay FROM #q q) x;
 SELECT 'K7 turnos con sesión del mismo paciente el mismo día' corte, COUNT(*) turnos, SUM(x.hay) con_sesion_ese_dia
 FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM #ses s WHERE s.id_paciente=a.id_paciente AND s.fecha=a.fecha_turno) THEN 1 ELSE 0 END hay FROM agitacion_turno a) x;
+SELECT 'K7 cobertura de los turnos' corte, cobertura_observacion valor, COUNT(*) turnos FROM agitacion_turno GROUP BY cobertura_observacion;
+
+/* ======================= D-20 · Criterios de inclusión (hoja maestra 4.1) =======================
+   Incluido = (1) diagnóstico de Alzheimer registrado en alguna visita, (2) primer CDR válido entre 0,5 y 2 y (3) edad ≥ 60 años en la primera visita.
+   Sin CDR válido el paciente no cumple (no se puede verificar la gravedad). */
+PRINT '--- D-20';
+IF OBJECT_ID('tempdb..#pob') IS NOT NULL DROP TABLE #pob;
+SELECT p.id_paciente, p.escenario, a.alz, c.cdr, v.edad1,
+       CASE WHEN a.alz=1 AND c.cdr BETWEEN 0.5 AND 2 AND v.edad1>=60 THEN 1 ELSE 0 END cumple
+INTO #pob FROM paciente p
+CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM diagnostico_paciente d WHERE d.id_paciente=p.id_paciente AND d.tiene_diagnostico_alzheimer=1) THEN 1 ELSE 0 END alz) a
+OUTER APPLY (SELECT TOP 1 r.puntuacion_obtenida cdr FROM resultado_evaluacion r JOIN instrumento_evaluacion i ON i.id_instrumento_evaluacion=r.id_instrumento_evaluacion
+             JOIN evaluacion_paciente e ON e.id_evaluacion_paciente=r.id_evaluacion_paciente
+             WHERE e.id_paciente=p.id_paciente AND i.codigo_instrumento='CDR' AND r.estado_puntaje='VALIDO' ORDER BY e.fecha_hora_evaluacion, e.id_evaluacion_paciente) c
+OUTER APPLY (SELECT TOP 1 vc.edad_paciente_en_visita edad1 FROM visita_clinica vc WHERE vc.id_paciente=p.id_paciente ORDER BY vc.numero_visita) v;
+SELECT 'D-20 población' corte, COUNT(*) pacientes, SUM(alz) con_alzheimer, SUM(CASE WHEN cdr IS NULL THEN 1 ELSE 0 END) sin_cdr_valido,
+       SUM(CASE WHEN cdr=0 THEN 1 ELSE 0 END) cdr_0, SUM(CASE WHEN cdr=3 THEN 1 ELSE 0 END) cdr_3, SUM(CASE WHEN edad1<60 THEN 1 ELSE 0 END) edad_menor_60, SUM(cumple) incluidos FROM #pob;
+SELECT 'D-20 por escenario' corte, escenario, COUNT(*) pacientes, SUM(cumple) incluidos FROM #pob GROUP BY escenario;
+-- KPI con todos los pacientes y solo con los incluidos
+SELECT 'K1' kpi, 'todos' poblacion, 100.0*SUM(CASE WHEN experiencia_sesion='POSITIVA' THEN 1 ELSE 0 END)/COUNT(*) valor, COUNT(*) base FROM #ses WHERE experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA')
+UNION ALL SELECT 'K1','incluidos', 100.0*SUM(CASE WHEN s.experiencia_sesion='POSITIVA' THEN 1 ELSE 0 END)/COUNT(*), COUNT(*) FROM #ses s JOIN #pob b ON b.id_paciente=s.id_paciente AND b.cumple=1 WHERE s.experiencia_sesion IN ('POSITIVA','NEUTRA','NEGATIVA')
+UNION ALL SELECT 'K2','todos', AVG(pb-pl), COUNT(*) FROM #pares WHERE inst='CMAI'
+UNION ALL SELECT 'K2','incluidos', AVG(p.pb-p.pl), COUNT(*) FROM #pares p JOIN #pob b ON b.id_paciente=p.id_paciente AND b.cumple=1 WHERE p.inst='CMAI'
+UNION ALL SELECT 'K3','todos', AVG(pb-pl), COUNT(*) FROM #pares WHERE inst='CSDD'
+UNION ALL SELECT 'K3','incluidos', AVG(p.pb-p.pl), COUNT(*) FROM #pares p JOIN #pob b ON b.id_paciente=p.id_paciente AND b.cumple=1 WHERE p.inst='CSDD'
+UNION ALL SELECT 'K4','todos', 100.0*SUM(cumple)/COUNT(*), COUNT(*) FROM #k4
+UNION ALL SELECT 'K4','incluidos', 100.0*SUM(k.cumple)/COUNT(*), COUNT(*) FROM #k4 k JOIN #pob b ON b.id_paciente=k.id_paciente AND b.cumple=1
+UNION ALL SELECT 'K5','todos', AVG(p), COUNT(*) FROM #mmse WHERE rn_ult=1
+UNION ALL SELECT 'K5','incluidos', AVG(m.p), COUNT(*) FROM #mmse m JOIN #pob b ON b.id_paciente=m.id_paciente AND b.cumple=1 WHERE m.rn_ult=1
+UNION ALL SELECT 'K6','todos', AVG(minutos_hasta_primera_respuesta), COUNT(minutos_hasta_primera_respuesta) FROM #ses
+UNION ALL SELECT 'K6','incluidos', AVG(s.minutos_hasta_primera_respuesta), COUNT(s.minutos_hasta_primera_respuesta) FROM #ses s JOIN #pob b ON b.id_paciente=s.id_paciente AND b.cumple=1
+UNION ALL SELECT 'K7','todos', AVG(tasa_ini-tasa_fin), COUNT(*) FROM #k7
+UNION ALL SELECT 'K7','incluidos', AVG(k.tasa_ini-k.tasa_fin), COUNT(*) FROM #k7 k JOIN #pob b ON b.id_paciente=k.id_paciente AND b.cumple=1;

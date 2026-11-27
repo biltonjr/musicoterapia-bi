@@ -1,6 +1,20 @@
 # Cómo eliminar las relaciones «Parcial» entre KPI y dimensiones
 
-**Fecha:** 2026-11-26 · **Script:** [`Cumplimiento/sql/cobertura_relaciones_parciales.sql`](../Cumplimiento/sql/cobertura_relaciones_parciales.sql) (solo lectura) · **Estado: aplicada la recomendación (Ruta 1 + Ruta 2) el 2026-11-26.** La hoja maestra se actualizó (matriz, reglas de vínculo, RP04, Figuras 3 y 4; ver [`Cambios_Hoja_Maestra_Adaptacion_OLTP.md`](Cambios_Hoja_Maestra_Adaptacion_OLTP.md)). El OLTP no se modificó. Lo que sigue es el análisis que respaldó la decisión.
+**Fecha:** 2026-11-26 · **Script:** [`Cumplimiento/sql/cobertura_relaciones_parciales.sql`](../Cumplimiento/sql/cobertura_relaciones_parciales.sql) (solo lectura) · **Estado: aplicada la recomendación (Ruta 1 + Ruta 2) el 2026-11-26.** La hoja maestra se actualizó (matriz, reglas de vínculo, RP04, Figuras 3 y 4; ver [`Cambios_Hoja_Maestra_Adaptacion_OLTP.md`](Cambios_Hoja_Maestra_Adaptacion_OLTP.md)). Lo que sigue es el análisis que respaldó la decisión, con las coberturas **originales**.
+
+> **Actualización tras D-22 (2026-11-26).** El OLTP se modificó después (ver [`Cambios_OLTP_D18_D25.md`](Cambios_OLTP_D18_D25.md)): hay participaciones ausentes, interrumpidas y evaluaciones sin puntaje válido. Se volvió a medir la cobertura y las reglas de vínculo siguen valiendo, pero ya **no hay registros sin vínculo en ningún caso «ninguno»**:
+>
+> | Celda | Cobertura original | Cobertura tras D-22 | Sin vínculo → miembro |
+> |---|---:|---:|---|
+> | K2 y K3 × Música | 100 % de 22 651 pares | **96,8 %** de 21 443 pares (20 750 con sesiones) | «Sin exposición documentada» (693 pares) |
+> | K2 y K3 × Cuidador | 100 % | **96,8 %** (20 750) | «Sin responsable documentado» (693 pares) |
+> | K2 y K3, cada seguimiento trimestral (90 días previos) | 100 % de 67 953 | 95,5 % (64 919 de 67 953); 96,3 % con cualquier sesión previa | — |
+> | K5 × Intervención | 96,6 % de 18 570 | **93,4 %** de 17 727 (16 554) | «Sin exposición previa» |
+> | K7 × Música | 98,0 % de 49 429 | **93,5 %** de 47 669 paciente-trimestres (44 558) | «Sin exposición documentada» |
+>
+> Otras medidas actuales: 5,2 responsables distintos por ventana (de 1 a 6); solo 590 de 20 750 pacientes (2,8 %) tienen un responsable con más de 50 % de las sesiones y 36 de 21 443 pares un género con más de 50 % de las pistas, de modo que sigue sin haber «cuidador único» ni «género único» y se mantiene el reparto con peso. Con «solo los 90 días previos» K5 baja a 14,4 %. Para K7, alternativas de enlace con la sesión del paciente: mismo día 11,0 %, 7 días previos 42,8 %, 30 días previos 78,6 %, cualquier fecha previa 79,1 % de los 453 020 turnos.
+>
+> La hoja maestra se corrigió: la columna «Sin vínculo» de las reglas de 4.5 ya no dice «Ninguno» para K2 y K3.
 
 ## Qué relaciones son parciales
 
