@@ -19,16 +19,6 @@
    · No incluye el diagrama de SSMS (tabla sysdiagrams y sus procedimientos).
    Ejecutar:  sqlcmd -S localhost -E -C -b -f 65001 -i OLTP_01_Definicion.sql
    ============================================================================ */
-USE [master];
-GO
-IF DB_ID(N'BD_Musicoterapia_Alzheimer') IS NULL
-BEGIN
-    CREATE DATABASE [BD_Musicoterapia_Alzheimer] COLLATE Modern_Spanish_CI_AS;
-    ALTER DATABASE [BD_Musicoterapia_Alzheimer] SET RECOVERY SIMPLE;
-END
-GO
-USE [BD_Musicoterapia_Alzheimer];
-GO
 IF OBJECT_ID(N'dbo.paciente', N'U') IS NOT NULL
 BEGIN
     PRINT N'La base ya tiene las tablas del OLTP: no se ejecuta nada. Para redefinirla, elimina la base (DROP DATABASE BD_Musicoterapia_Alzheimer) y vuelve a ejecutar este script.';
