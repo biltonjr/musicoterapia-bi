@@ -221,7 +221,8 @@ function SessionRecord({ detail }: { detail: SessionDetail }) {
       <div><dt>Música</dt><dd>{sesion.nombre_lista_reproduccion ?? (sesion.uso_musica ? usageLabels[sesion.uso_musica] : '—')}</dd></div>
       <div><dt>Inicio de la música</dt><dd>{displayDateTime(sesion.fecha_hora_inicio_musica)}</dd></div>
     </dl>
-    {participantes.map(item => <div className="operation-track" key={item.codigo_paciente}>
+    {participantes.length > 0 && <h3>Participantes ({participantes.length})</h3>}
+    <div className="session-participants">{participantes.map(item => <div className="operation-track" key={item.codigo_paciente}>
       <div className="operation-subheading"><h3>{item.codigo_paciente}</h3><span>{label(item.estado_participacion)}</span></div>
       <dl className="operation-summary">
         <div><dt>Ingreso</dt><dd>{displayDateTime(item.fecha_hora_ingreso_paciente)}</dd></div>
@@ -235,7 +236,7 @@ function SessionRecord({ detail }: { detail: SessionDetail }) {
       {!!item.pistas.length && <ul className="operation-track-list">{item.pistas.map(track => <li key={track.orden_reproduccion}>
         {track.titulo_cancion} · {displayDateTime(track.fecha_hora_inicio_cancion)} a {displayDateTime(track.fecha_hora_fin_cancion)}
       </li>)}</ul>}
-    </div>)}
+    </div>)}</div>
   </section>
 }
 

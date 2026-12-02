@@ -7,6 +7,7 @@ import './theme.css'
 import './style.css'
 import './auth.css'
 import './operations.css'
+import './records.css'
 import './responsive.css'
 
 initTheme()

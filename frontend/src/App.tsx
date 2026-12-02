@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import DashboardPage from './DashboardPage'
 import FR04Page from './FR04Page'
 import PatientsPage from './PatientsPage'
@@ -14,6 +14,10 @@ const sections = {
 }
 type Section = keyof typeof sections
 
+function sectionFromHash(): Section | null {
+  return window.location.hash.startsWith('#/pacientes') ? 'patients' : null
+}
+
 function Icon({ section, size = 19 }: { section: Section; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{sections[section].icon}</svg>
@@ -27,8 +31,23 @@ export default function App() {
     sessions: registrar_sesiones, fr04: ver_fr04,
   }
   const navigation = (Object.keys(sections) as Section[]).filter(key => allowed[key])
-  const [selected, setSelected] = useState<Section | null>(null)
+  const [selected, setSelected] = useState<Section | null>(sectionFromHash)
   const section = selected && allowed[selected] ? selected : navigation[0]
+
+  useEffect(() => {
+    const sync = () => { const fromHash = sectionFromHash(); if (fromHash) setSelected(fromHash) }
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [])
+
+  function open(key: Section) {
+    // Al entrar a un módulo desde el menú se vuelve a su pantalla principal (p. ej. el listado de pacientes).
+    if (window.location.hash) {
+      window.history.pushState(null, '', window.location.pathname + window.location.search)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }
+    setSelected(key)
+  }
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -36,7 +55,7 @@ export default function App() {
         <div><strong>Musicoterapia</strong><span>INTELIGENCIA DE NEGOCIOS</span></div></div>
       <nav className="module-navigation" aria-label="Módulos">
         {navigation.map(key => <button key={key} type="button" className={'nav-button' + (section === key ? ' nav-active' : '')}
-          aria-current={section === key ? 'page' : undefined} onClick={() => setSelected(key)}>
+          aria-current={section === key ? 'page' : undefined} onClick={() => open(key)}>
           <Icon section={key} />{sections[key].title}
         </button>)}
       </nav>
