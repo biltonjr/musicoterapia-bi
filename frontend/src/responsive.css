@@ -1,0 +1,43 @@
+/* Ajustes responsive (se importa al final para ganar a las reglas base). */
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: hidden; }
+img, svg, canvas { max-width: 100%; }
+.page, .panel, .kpi-card, .filter-card { min-width: 0; }
+.indicator-table-wrap, .fr04-table-wrap, .patient-results { max-width: 100%; -webkit-overflow-scrolling: touch; }
+.account-menu span { min-width: 0; }
+
+@media (max-width: 1100px) {
+  .topbar { height: auto; min-height: 64px; padding-block: 10px; }
+}
+
+@media (max-width: 760px) {
+  .sidebar { padding: 12px 16px 10px; position: sticky; top: 0; z-index: 10; }
+  .sidebar .module-navigation { flex-wrap: nowrap; overflow-x: auto; gap: 6px; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
+  .sidebar .module-navigation::-webkit-scrollbar { display: none; }
+  .sidebar .nav-button { flex: 0 0 auto; margin: 0; min-height: 44px; padding: 10px 14px; font-size: 12px; white-space: nowrap; }
+  .topbar { flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; }
+  .account-menu { flex: 1 1 100%; flex-wrap: wrap; justify-content: space-between; gap: 8px 10px; }
+  .account-menu span { flex: 1 1 100%; order: -1; }
+  .account-menu > * { min-height: 44px; }
+  .account-menu button, .theme-toggle { min-height: 44px; }
+  .page { padding: 20px 16px 20px; }
+  .login-theme { top: 10px; right: 10px; }
+  .login-theme .theme-toggle { min-height: 44px; }
+  .login-layout { padding: 64px 16px 24px; align-items: start; }
+  :where(input, select, textarea, button) { min-height: 44px; }
+  .filter-grid input, .filter-grid select, .apply-button { height: 44px; }
+  .fr04-suggestions button, .operation-result { min-height: 44px; }
+  input, select, textarea { font-size: 16px !important; }
+  .kpi-grid, .indicator-cards { grid-template-columns: 1fr; }
+  .fr04-summary { gap: 10px; }
+  .operation-inline { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 440px) {
+  .page { padding: 16px 12px; }
+  .title-row h1, .fr04-page h1, .operation-heading h1 { font-size: 1.4rem; letter-spacing: -.5px; }
+  .period-badge { white-space: normal; }
+  .fr04-dose { gap: 20px; flex-wrap: wrap; }
+  .indicator-reading strong { font-size: 1.5rem; }
+  .panel, .filter-card { padding: 14px; }
+}

@@ -4,6 +4,7 @@ import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { useSession } from './Auth'
+import { useTheme } from './theme'
 import { populationLabels, scenarioLabels, useOperationQuery } from './operations'
 import type { Population, Scenario } from './operations'
 import './indicators.css'
@@ -45,7 +46,9 @@ const signedDecimals = new Intl.NumberFormat('es-PE', {
   minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero',
 })
 const stageLabel: Record<Status, string> = { verde: 'Verde', ambar: 'Ámbar', rojo: 'Rojo', sin_datos: 'Sin datos' }
-const colors: Record<Scenario, string> = { HIBRIDO: '#12887c', SINTETICO_IA: '#6659b5' }
+const colorVars: Record<Scenario, string> = { HIBRIDO: '--chart-hibrido', SINTETICO_IA: '--chart-sintetico' }
+const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+const colors: Record<Scenario, string> = { HIBRIDO: 'var(--chart-hibrido)', SINTETICO_IA: 'var(--chart-sintetico)' }
 const initialFilters: Filters = { escenario: 'COMPARAR', poblacion: 'incluidos', desde: '2022-01-01', hasta: '2024-12-31' }
 
 function number(value: number | null, unit = '') {
@@ -110,6 +113,7 @@ function MetricComparison({ first, second }: { first: Metric[]; second: Metric[]
 
 function Trend({ reports }: { reports: Dashboard[] }) {
   const container = useRef<HTMLDivElement>(null)
+  const theme = useTheme()
   useEffect(() => {
     if (!container.current) return
     const chart = echarts.init(container.current)
@@ -122,23 +126,26 @@ function Trend({ reports }: { reports: Dashboard[] }) {
         months.push(String(Math.floor(month / 12)).padStart(4, '0') + '-' + String(month % 12 + 1).padStart(2, '0'))
       }
     }
+    const text = cssVar('--chart-text')
     chart.setOption({
+      textStyle: { color: text },
       grid: { left: 42, right: 14, top: 22, bottom: 34 },
-      tooltip: { trigger: 'axis', valueFormatter: (value: unknown) => typeof value === 'number' ? number(value, '%') : '—' },
-      xAxis: { type: 'category', boundaryGap: false, data: months, axisLabel: { hideOverlap: true } },
-      yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%' }, splitLine: { lineStyle: { color: '#edf1f4' } } },
+      tooltip: { trigger: 'axis', backgroundColor: cssVar('--chart-tooltip-bg'), borderColor: cssVar('--chart-tooltip-border'),
+        textStyle: { color: cssVar('--c-203449') }, valueFormatter: (value: unknown) => typeof value === 'number' ? number(value, '%') : '—' },
+      xAxis: { type: 'category', boundaryGap: false, data: months, axisLabel: { hideOverlap: true, color: text }, axisLine: { lineStyle: { color: cssVar('--chart-grid') } } },
+      yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%', color: text }, splitLine: { lineStyle: { color: cssVar('--chart-grid') } } },
       series: reports.map(report => {
         const scenario = report.filtros.escenario
         const data = new Map(report.respuesta_mensual?.map(row => [row.mes, row.tasa_positiva]))
         return { name: scenarioLabels[scenario], type: 'line', showSymbol: months.length <= 6,
           data: months.map(month => data.get(month) ?? null),
-          lineStyle: { color: colors[scenario], width: 3 }, itemStyle: { color: colors[scenario] } }
+          lineStyle: { color: cssVar(colorVars[scenario]), width: 3 }, itemStyle: { color: cssVar(colorVars[scenario]) } }
       }),
     })
     const observer = new ResizeObserver(() => chart.resize())
     observer.observe(container.current)
     return () => { observer.disconnect(); chart.dispose() }
-  }, [reports])
+  }, [reports, theme])
   return <div className="chart" ref={container} role="img" aria-label="Tendencia mensual de experiencias positivas por escenario" />
 }
 

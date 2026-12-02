@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { ThemeToggle } from './theme'
 
 type User = {
   codigo_personal: string
@@ -105,6 +106,7 @@ const bars = [16, 22, 36, 29, 43, 67, 52, 84, 100, 73, 55, 67, 47, 32, 20, 12]
 
 function LoginLayout({ children }: { children: ReactNode }) {
   return <main className="login-layout">
+    <div className="login-theme"><ThemeToggle /></div>
     <div className="login-shell">
       <div className="login-brand">
         <strong>Musicoterapia BI</strong>

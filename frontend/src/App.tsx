@@ -4,6 +4,7 @@ import FR04Page from './FR04Page'
 import PatientsPage from './PatientsPage'
 import SessionsPage from './SessionsPage'
 import { useSession } from './Auth'
+import { ThemeToggle } from './theme'
 
 const sections = {
   dashboard: { title: 'Indicadores', icon: <path d="M4 20V10m6 10V4m6 16v-7m5 7H2" /> },
@@ -46,6 +47,7 @@ export default function App() {
       <header className="topbar">
         <span>{section ? sections[section].title.toUpperCase() : 'CUENTA'}</span>
         <div className="account-menu">
+          <ThemeToggle />
           <span>{user.nombre_completo}</span>
           <button type="button" onClick={signOut} disabled={signingOut}>{signingOut ? 'Cerrando…' : 'Cerrar sesión'}</button>
         </div>
