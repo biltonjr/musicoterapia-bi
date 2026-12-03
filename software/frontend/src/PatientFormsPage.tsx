@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, Brain, Database, ExternalLink, FileText, Lock, Quote } from 'lucide-react'
 import { useAppContext, usePageAIContext } from './AppContext'
 import { ALZHEIMER_LEVELS, FORM_METADATA, FORM_ORDER, getAlzheimerLevelInfo } from './metadata'
@@ -528,7 +528,6 @@ export default function PatientFormsPage() {
   const [selectedPatient, setSelectedPatient] = useState<number | null>(null)
   const [activeForm, setActiveForm] = useState<FormCode>('FR01')
   const [formPage, setFormPage] = useState(1)
-  const resultsRef = useRef<HTMLDivElement>(null)
 
   const searching = search.trim() !== appliedSearch
   useEffect(() => {
@@ -539,10 +538,6 @@ export default function PatientFormsPage() {
     }, 280)
     return () => window.clearTimeout(timer)
   }, [search, searching])
-
-  useEffect(() => {
-    if (resultsRef.current) resultsRef.current.scrollTop = 0
-  }, [scenario, levelFilter, appliedSearch, patientPage])
 
   const listParams = new URLSearchParams({
     escenario: scenario,
@@ -560,15 +555,6 @@ export default function PatientFormsPage() {
   const detail = useOperationQuery<FormDetailResponse>(
     canLoadForm ? `/api/formularios/pacientes/${selectedPatient}/${activeForm}?${formParams}` : null,
   )
-
-  // Auto-select first patient on initial load for smooth UX
-  useEffect(() => {
-    if (selectedPatient === null && patientList.data?.pacientes.length) {
-      setSelectedPatient(patientList.data.pacientes[0].id_paciente)
-      setActiveForm('FR01')
-      setFormPage(1)
-    }
-  }, [patientList.data, selectedPatient])
 
   const aiContext = useMemo(() => {
     if (!summary.data) return null
@@ -627,15 +613,14 @@ export default function PatientFormsPage() {
   return <div className="operation-page">
     <div className="operation-heading">
       <div>
-        <div className="eyebrow">OLTP · SOLO LECTURA · FR01 A FR08</div>
         <h1>Formularios de Pacientes</h1>
         <p className="intro">Consulta en modo de solo lectura los ocho formularios llenados por paciente directamente desde la base transaccional (OLTP).</p>
       </div>
     </div>
 
-    <div className="forms-layout">
-      <section className="panel operation-stack">
-        <h2>Seleccionar paciente</h2>
+    <section className="panel patient-filter-panel" aria-labelledby="forms-filter-heading">
+      <h2 id="forms-filter-heading">Buscar pacientes</h2>
+      <div className="patient-filter-grid">
         <label>Escenario
           <select value={scenario} onChange={event => {
             setScenario(event.target.value as Scenario)
@@ -661,49 +646,55 @@ export default function PatientFormsPage() {
         <label>Buscar por código
           <input value={search} maxLength={60} placeholder="Ej. NACC o SYN" onChange={event => setSearch(event.target.value)} />
         </label>
-        {patientList.error && <p className="operation-error" role="alert">{patientList.error} <button className="operation-text" onClick={patientList.refresh}>Reintentar</button></p>}
-        <nav className="patient-pagination" aria-label="Paginación de pacientes">
-          <div className="operation-actions">
-            <button type="button" className="operation-secondary" disabled={patientPage === 1 || searching || patientList.loading} onClick={() => setPatientPage(v => v - 1)}>Anterior</button>
-            <button type="button" className="operation-secondary" disabled={!pageData?.hay_mas || searching || patientList.loading} onClick={() => setPatientPage(v => v + 1)}>Siguiente</button>
-          </div>
-          <p className="operation-help" role="status">
-            {pageData && !searching
-              ? pageData.total > 0
-                ? `Página ${integer.format(patientPage)} de ${integer.format(pageData.total_paginas)} · ${integer.format(resultStart)}–${integer.format(resultEnd)} de ${integer.format(pageData.total)}`
-                : '0 pacientes'
-              : 'Consultando pacientes…'}
-          </p>
-        </nav>
-        <div className="operation-result-list patient-results" ref={resultsRef}>
-          {pageData?.pacientes.map(row => {
-            const lvl = getAlzheimerLevelInfo(row.nivel_alzheimer_codigo)
-            return (
-              <button
-                type="button"
-                key={row.id_paciente}
-                className="operation-result patient-result-item"
-                aria-pressed={selectedPatient === row.id_paciente}
-                onClick={() => { setSelectedPatient(row.id_paciente); setFormPage(1) }}
-              >
-                <div className="patient-result-top">
-                  <strong>{row.codigo_paciente}</strong>
-                  <small>{row.fecha_ingreso_programa}</small>
-                </div>
-                <div className="patient-result-meta">
-                  <span className={'alzheimer-pill ' + lvl.tone}>{lvl.shortLabel}</span>
-                </div>
-              </button>
-            )
-          })}
+      </div>
+    </section>
+
+    <section className="panel operation-stack forms-directory-panel" aria-labelledby="forms-directory-heading">
+      <div className="forms-directory-heading">
+        <div><h2 id="forms-directory-heading">Directorio de pacientes</h2>
+          <p className="operation-help">{pageData ? `${integer.format(pageData.total)} pacientes` : 'Pacientes registrados'}</p></div>
+      </div>
+      {patientList.error && <p className="operation-error" role="alert">{patientList.error} <button className="operation-text" onClick={patientList.refresh}>Reintentar</button></p>}
+      <div className="form-patient-table-wrap" aria-busy={patientList.loading || searching}>
+        <table id="forms-patient-table" className="form-patient-table" aria-label="Pacientes disponibles para consultar formularios">
+          <thead><tr><th scope="col">Paciente</th><th scope="col">Formularios</th></tr></thead>
+          <tbody>
+            {(patientList.loading || searching) && <tr><td className="form-patient-table-state" colSpan={2} role="status">Consultando pacientes…</td></tr>}
+            {!patientList.loading && !searching && patientList.error && <tr><td className="form-patient-table-state" colSpan={2}>No se pudo cargar el directorio.</td></tr>}
+            {!patientList.loading && !searching && !patientList.error && pageData?.total === 0 && <tr><td className="form-patient-table-state" colSpan={2}>No hay pacientes que coincidan con estos filtros.</td></tr>}
+            {!patientList.loading && !searching && !patientList.error && pageData?.pacientes.map(row => (
+              <tr key={row.id_paciente} className={selectedPatient === row.id_paciente ? 'selected' : undefined}>
+                <th scope="row"><strong className="form-patient-code">{row.codigo_paciente}</strong></th>
+                <td><button type="button" className="form-open-action" aria-pressed={selectedPatient === row.id_paciente}
+                  aria-label={`Abrir formularios de ${row.codigo_paciente}`}
+                  onClick={() => { setSelectedPatient(row.id_paciente); setActiveForm('FR01'); setFormPage(1) }}>
+                  <FileText size={15} aria-hidden="true" /> Abrir formularios
+                </button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <nav className="forms-patient-pagination" aria-label="Paginación del directorio de formularios">
+        <p className="operation-help" role="status" aria-live="polite">{pageData && !searching
+          ? pageData.total > 0
+            ? `Mostrando ${integer.format(resultStart)}–${integer.format(resultEnd)} de ${integer.format(pageData.total)} · página ${integer.format(pageData.pagina)} de ${integer.format(pageData.total_paginas)}`
+            : '0 pacientes'
+          : searching || patientList.loading ? `Consultando página ${integer.format(patientPage)}…`
+            : patientList.error ? 'No se pudo cargar la página.' : `Página ${integer.format(patientPage)}`}</p>
+        <div className="forms-patient-pagination-actions">
+          <button type="button" className="operation-secondary" aria-controls="forms-patient-table"
+            disabled={patientPage === 1 || searching || patientList.loading}
+            onClick={() => setPatientPage(value => value - 1)}>Anterior</button>
+          <button type="button" className="operation-secondary" aria-controls="forms-patient-table"
+            disabled={!pageData?.hay_mas || searching || patientList.loading}
+            onClick={() => setPatientPage(value => value + 1)}>Siguiente</button>
         </div>
-      </section>
+      </nav>
+    </section>
 
+      {selectedPatient === null && <p className="operation-help forms-selection-empty">Selecciona un paciente para consultar sus formularios del OLTP.</p>}
       <div className="operation-stack">
-        {selectedPatient === null && (
-          <section className="panel"><p className="operation-help">Selecciona un paciente en el panel izquierdo para cargar sus formularios del OLTP.</p></section>
-        )}
-
         {summary.loading && <section className="panel"><p className="operation-help" role="status">Cargando formularios del paciente…</p></section>}
         {summary.error && <section className="panel"><p className="operation-error" role="alert">{summary.error} <button className="operation-text" onClick={summary.refresh}>Reintentar</button></p></section>}
 
@@ -799,6 +790,5 @@ export default function PatientFormsPage() {
           </section>
         </>}
       </div>
-    </div>
   </div>
 }

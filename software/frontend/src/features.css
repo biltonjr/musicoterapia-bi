@@ -444,12 +444,23 @@
 }
 
 /* Patient Forms Explorer (Formularios de Pacientes) */
-.forms-layout {
-  display: grid;
-  grid-template-columns: 290px minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
-}
+.forms-directory-panel { gap: 14px; }
+.forms-directory-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.forms-directory-heading .operation-help { margin-top: 4px; }
+.form-patient-table-wrap { width: 100%; overflow-x: auto; border: 1px solid #e1e9ec; border-radius: 9px; }
+.form-patient-table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: .8rem; }
+.form-patient-table th, .form-patient-table td { padding: 11px 13px; text-align: left; vertical-align: middle; border-bottom: 1px solid #e9eef0; }
+.form-patient-table thead th { background: #f4f8f9; color: #5d7484; font-size: .7rem; font-weight: 750; white-space: nowrap; }
+.form-patient-table tbody tr:last-child > * { border-bottom: 0; }
+.form-patient-table tbody tr:hover, .form-patient-table tbody tr.selected { background: #f1f9f7; }
+.form-patient-table tbody th { color: #254356; font-weight: 700; }
+.form-patient-code { font-variant-numeric: tabular-nums; }
+.form-patient-table-state { height: 86px; text-align: center !important; color: #637c8b; }
+.form-open-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #c9dbdf; border-radius: 7px; padding: 7px 10px; background: #f7fafb; color: #385a6b; font: 700 .74rem 'DM Sans', sans-serif; white-space: nowrap; }
+.form-open-action:hover, .form-open-action[aria-pressed="true"] { border-color: #9acfc5; background: #edf8f5; color: #17685d; }
+.forms-patient-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; border-top: 1px solid #e9eef0; padding-top: 12px; }
+.forms-patient-pagination-actions { display: flex; gap: 8px; }
+.forms-selection-empty { padding: 12px 3px; }
 
 .forms-tabs {
   display: grid;
@@ -947,12 +958,6 @@
   border-top: 1px solid #edf2f4;
   padding-top: 10px;
   line-height: 1.45;
-}
-
-@media (max-width: 1020px) {
-  .forms-layout {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 760px) {
