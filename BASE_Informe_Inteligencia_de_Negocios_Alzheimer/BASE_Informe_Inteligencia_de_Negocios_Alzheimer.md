@@ -50,7 +50,13 @@ Trujillo - Perú
 
 [3.7. Análisis dimensional final](#37-análisis-dimensional-final)
 
-[**IV. ETL Y DATAMART**](#iv-etl-y-datamart)
+[**IV. OLTP, ETL Y DATAMART**](#iv-oltp-etl-y-datamart)
+
+[4.1. OLTP](#41-oltp)
+
+[4.2. Proceso ETL](#42-proceso-etl)
+
+[4.3. Datamart](#43-datamart)
 
 [**V. APLICACIÓN (VISUALIZACIÓN)**](#v-aplicación-visualización)
 
@@ -373,7 +379,7 @@ Las fórmulas y las fichas de cada indicador se presentan a continuación.
 
 | **Qué mide**        | Qué porcentaje de los pacientes recibe la intervención con la frecuencia y la duración esperadas durante las semanas en que está en intervención.                                                                                   |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Fórmula**         | 100 × pacientes en intervención que cumplen la dosis ÷ total de pacientes en intervención de esa semana. Dosis: más de 2 sesiones realizadas y ≥30 minutos acumulados en la semana. En intervención: semana ISO comprendida entre la primera y la última sesión registradas del paciente. |
+| **Fórmula**         | 100 × pacientes en intervención que cumplen la dosis ÷ total de pacientes en intervención de esa semana. Dosis: al menos 3 sesiones realizadas y ≥30 minutos efectivos acumulados (≥1 800 segundos) en la semana. En intervención: semana ISO comprendida entre la primera y la última sesión registradas del paciente. |
 | **Campos**          | Código del paciente, fecha, hora de inicio, hora de fin, tipo de actividad.                                                                                                         |
 | **En intervención** | Un paciente está en intervención en una semana ISO si esa semana queda entre la semana de su primera sesión y la de su última sesión registradas, ambas incluidas. El OLTP no guarda la vigencia de la intervención; se deduce de las sesiones. |
 | **Para qué**        | Contextualiza los KPIs 2 y 3: sin conocer la dosis no se puede atribuir un cambio a la intervención. Permite comparar a quienes recibieron poca y mucha música.                     |
@@ -524,16 +530,18 @@ La misma información, vista por indicador. Los cortes de cada KPI se definen co
 
 ### 3.6.2 Reglas de vínculo
 
-Los hechos de sesión (K1 y K6) nacen dentro de una sesión y ya traen su música, su intervención y su cuidador; K4 toma la intervención y el cuidador de la sesión más reciente del paciente (ver KPI 4). Las evaluaciones clínicas (K2, K3 y K5) y los turnos de agitación (K7) no ocurren dentro de una sesión: se vinculan con el historial de sesiones del paciente mediante una tabla puente con peso en el datamart. El peso reparte el resultado entre los miembros de la dimensión y suma 1 por hecho, de modo que el total del KPI no cambia al cortarlo. Solo existen las categorías «Sí» y «No».
+Los hechos de sesión (K1 y K6) nacen dentro de una sesión y ya traen su música, su intervención y su cuidador; K4 toma la intervención y el cuidador de la sesión más reciente del paciente (ver KPI 4). Las evaluaciones clínicas (K2, K3 y K5) y los turnos de agitación (K7) no ocurren dentro de una sesión: se vinculan con el historial de sesiones del paciente **repartiendo las medidas directamente en el grano del hecho, sin tablas puente**. Para cada evaluación o turno se calcula el peso de cada combinación de dimensiones presentes en las sesiones del periodo vinculado (suma 1 por hecho), y todas las medidas se multiplican por ese peso (`DECIMAL(19,9)`), de modo que el total del KPI no cambia al cortarlo por cualquier dimensión. Solo existen las categorías «Sí» y «No».
 
-| **KPI y dimensión**         | **Regla de vínculo**                                                       | **Peso**                                                   | **Sin vínculo**                                                           |
-| --------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
-| K2 y K3 con música          | Sesiones del paciente entre la evaluación basal y la evaluación considerada. | Pistas del género, artista o época ÷ pistas de las sesiones. | Par sin sesiones en el periodo: miembro «Sin exposición documentada». |
-| K2 y K3 con cuidador        | Responsables de esas mismas sesiones.                                      | Sesiones del responsable ÷ sesiones del periodo.           | Par sin sesiones en el periodo: miembro «Sin responsable documentado». |
-| K5 con intervención         | Sesiones del paciente acumuladas hasta la fecha del MMSE.                  | Sesiones de la actividad ÷ sesiones acumuladas.            | MMSE sin sesión previa: miembro «Sin exposición previa».                  |
-| K7 con música              | Sesiones del paciente en el mismo trimestre que los turnos.                | Pistas del género, artista o época ÷ pistas del trimestre. | Paciente-trimestre sin sesión: miembro «Sin exposición documentada».      |
+| **KPI y dimensión**              | **Regla de vínculo**                                                       | **Base del peso**                                                          | **Sin vínculo**                                                           |
+| -------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| K2 y K3 con música               | Sesiones del paciente entre la evaluación basal y la evaluación considerada. | Unidades de exposición (pistas expuestas en participaciones) de la combinación ÷ total del periodo. | Par sin sesiones en el periodo: miembro «Sin exposición documentada». |
+| K2 y K3 con intervención         | Mismas sesiones del paciente entre basal y evaluación considerada.         | Misma base por unidad de exposición (respeta la combinación real música–intervención–cuidador). | Par sin sesiones en el periodo: miembro «Sin exposición documentada». |
+| K2 y K3 con cuidador             | Responsables de esas mismas sesiones.                                      | Misma base por unidad de exposición.                                       | Par sin sesiones en el periodo: miembro «Sin responsable documentado». |
+| K5 con intervención              | Sesiones del paciente acumuladas hasta la fecha del MMSE.                  | Participaciones de la actividad y modalidad ÷ participaciones acumuladas.  | MMSE sin sesión previa: miembro «Sin exposición previa».                  |
+| K7 con música                    | Sesiones del paciente en el mismo trimestre que los turnos.                | Unidades de exposición de la combinación ÷ unidades del trimestre.         | Paciente-trimestre sin sesión: miembro «Sin exposición documentada».      |
+| K7 con intervención              | Mismas sesiones del paciente en el trimestre del turno.                    | Misma base por unidad de exposición del trimestre.                         | Paciente-trimestre sin sesión: miembro «Sin exposición documentada».      |
 
-> **Decisión del 26/11/2026.** Las seis relaciones que figuraban como «Parcial» (K2 y K3 con música y cuidador, K5 con intervención, K7 con música) pasan a «Sí» con las reglas de vínculo anteriores, y las figuras 3 a 5 muestran todos sus ejes continuos. El vínculo se construye en el datamart; el OLTP no cambia. Detalle y cobertura medida en `docs/Relaciones_Parciales_KPI_Dimensiones.md`.
+> **Decisión del 26/11/2026.** Las relaciones que figuraban como «Parcial» pasan a «Sí» con las reglas de vínculo anteriores, y las figuras 3 a 5 muestran todos sus ejes continuos. El vínculo se materializa en el datamart sin tablas puente; el OLTP no cambia. Detalle en `docs/Relaciones_Parciales_KPI_Dimensiones.md` y `docs/Datamart_Musicoterapia_Alzheimer.md`.
 
 ## 3.7. Análisis dimensional final
 
@@ -575,11 +583,70 @@ Hay un análisis dimensional por cada grupo de medidas con las mismas dimensione
 
 > **Nota.** La música se vincula con las sesiones del mismo trimestre (sección 3.6.2). «Responsable» corresponde al responsable del turno.
 
-# IV. ETL Y DATAMART
+# IV. OLTP, ETL Y DATAMART
 
-*Pendiente de redacción.* El datamart se construirá en una base de datos separada del OLTP, a partir de las dimensiones y los análisis dimensionales de la sección III (3.5 a 3.7).
+## 4.1. OLTP
+
+La base transaccional `BD_Musicoterapia_Alzheimer` (SQL Server) contiene **30 tablas** (4 de roles, permisos y personal operativo y 26 operativas que cubren FR01–FR08, los escenarios `HIBRIDO` y `SINTETICO_IA` y 36 centros de atención). El esquema definitivo en `scripts/OLTP_01_Definicion.sql` incorpora las restricciones de integridad e índices (`D-23`) y las columnas de trazabilidad (`fecha_registro`, `fecha_modificacion` y `ficha_origen`, `D-25`), y es compatible tanto con SQL Server local como con Azure SQL Database.
+
+**Figura 6.** Diagrama de la base de datos OLTP (`BD_Musicoterapia_Alzheimer`)
+
+![Diagrama entidad-relación de la base transaccional BD_Musicoterapia_Alzheimer.](images/oltp_diagrama.png)
+
+## 4.2. Proceso ETL
+
+El proceso ETL vive en `scripts/` y se ejecuta de forma orquestada mediante `scripts/Datamart_Ejecutar.ps1` sobre SQL Server (`Datamart_01_Definicion.sql` a `Datamart_08_Verificacion.sql`, incluyendo `Datamart_07b_HechosIndicadores.sql`):
+
+- **Definición (`01`):** crea (o redefine con `-Redefinir`) las 6 dimensiones, los 5 hechos dimensionales y los 3 hechos de apoyo para filtros dinámicos.
+- **Dimensiones (`02`):** vistas `v_datosDim…` y `MERGE` idempotente sobre `DimTiempo` (1 094 días), `DimPaciente` (22 651 pacientes; 19 295 incluidos según los criterios de 3.1), `DimMusica` (3 093 pares pista–lista), `DimIntervencion` (8 combinaciones), `DimCuidador` (7 miembros) y `DimTurno` (3 turnos).
+- **Hechos dimensionales (`03` a `07`):** vistas `v_datosHecho…` y carga mediante `MERGE`, aplicando el reparto fraccionario por unidad de exposición (`DECIMAL(19,9)`) sin tablas puente y la regla unificada de adherencia K4 en segundos efectivos (`≥ 3` sesiones y `≥ 1 800` segundos).
+- **Hechos de apoyo para la aplicación (`07b`):** `MERGE` idempotente de `HechoRespuestaDiaria`, `HechoTurnoDiario` y `HechoPuntajeValido`, que conservan la granularidad necesaria para recalcular K1–K7 cuando el usuario selecciona cualquier subperiodo o consulta con alcance `PROPIOS`.
+- **Verificación (`08`):** script de solo lectura que reconcilia los 7 KPIs del datamart (tanto los hechos dimensionales como los de `07b`) frente al OLTP y comprueba la conservación exacta de los pesos.
+
+## 4.3. Datamart
+
+`Datamart_Musicoterapia_Alzheimer` reside en una base de datos separada del OLTP bajo un modelo estrella puro (sin tablas puente). Cada análisis dimensional de la sección 3.7 se materializa en una tabla de hechos con medidas aditivas:
+
+| **Tabla de hechos** | **Grano** | **Indicadores** | **Tipo** |
+| --- | --- | --- | --- |
+| `HechoSesiones` | Participación no ausente repartida por pista expuesta | K1, K6 | Dimensional (análisis 1) |
+| `HechoAdherencia` | Paciente en intervención por semana ISO (lunes) | K4 | Dimensional (análisis 2) y App |
+| `HechoEvaluacionCmaiCsdd` | Evaluación CMAI/CSDD repartida por unidades de exposición del periodo | K2, K3 | Dimensional (análisis 3) |
+| `HechoEvaluacionCognitiva` | Evaluación MMSE repartida por actividad y modalidad acumuladas | K5 | Dimensional (análisis 4) |
+| `HechoAgitacionPorTurno` | Paciente por turno observado repartido por unidades del trimestre | K7 | Dimensional (análisis 5) |
+| `HechoRespuestaDiaria` | Paciente × día × responsable | K1, K6 | Apoyo a filtros dinámicos (App) |
+| `HechoTurnoDiario` | Paciente × día × responsable | K7 | Apoyo a filtros dinámicos (App) |
+| `HechoPuntajeValido` | Evaluación clínica válida (CMAI, CSDD, MMSE) | K2, K3, K5 | Apoyo a filtros dinámicos (App) |
+
+### Sesiones
+
+![Esquema estrella de HechoSesiones.](images/dm_sesiones.png)
+
+### Adherencia
+
+![Esquema estrella de HechoAdherencia.](images/dm_adherencia.png)
+
+### Evaluación CMAI y CSDD
+
+![Esquema estrella de HechoEvaluacionCmaiCsdd.](images/dm_evaluacion_cmai_csdd.png)
+
+### Evaluación Cognitiva
+
+![Esquema estrella de HechoEvaluacionCognitiva.](images/dm_evaluacion_cognitiva.png)
+
+### Agitación por Turno
+
+![Esquema estrella de HechoAgitacionPorTurno.](images/dm_agitacion_turno.png)
 
 # V. APLICACIÓN (VISUALIZACIÓN)
+
+La capa de visualización e interacción operativa se implementa en `software/` (**Musicoterapia BI**) con una arquitectura de tres capas: **React 19 + TypeScript + Vite + ECharts 6** en el cliente, **FastAPI (Python 3.12)** en la API REST (`/api`) y acceso dual a SQL Server (**OLTP** para autenticación, RBAC y fichas operativas; **Datamart** para el tablero K1–K7 y el resumen semanal FR04).
+
+- **Seguridad y modo de solo lectura:** autenticación mediante cookies `HttpOnly`/`SameSite=Strict` contra `dbo.usuario_sistema` (Argon2 y bcrypt), control de permisos por rol (`VER_RP01`–`VER_RP04` y alcance `GLOBAL` o `PROPIOS`) y bandera `APP_SOLO_LECTURA=true` con protección adicional de las bases finales. Los flujos de escritura de FR01–FR03 ya existen en código para entornos de prueba independientes.
+- **Tablero de indicadores (K1–K7):** muestra los siete KPIs con sus denominadores y semáforos, comparación lado a lado de los escenarios `HIBRIDO` y `SINTETICO_IA`, filtro de población elegible (`DimPaciente.Inclusion`) y rango de fechas, tendencia mensual de experiencias positivas (ECharts) y composición de experiencias.
+- **Consultas operativas:** directorio paginado de pacientes y perfil clínico/medicación (FR01), diario de sesiones con participantes y pistas reproducidas (FR02 y FR03), y control semanal de adherencia con detalle individual por semana ISO (FR04).
+- **Despliegue:** compatible con ejecución local en Windows (`pyodbc` hacia SQL Server) y despliegue web en Vercel con Azure SQL Database (`python-tds` sobre TLS y sesiones persistidas en `dbo.sesion_autenticacion`).
+- **Pendiente en fases posteriores:** cortes multidimensionales interactivos (por género musical, actividad, modalidad, edad y turno), módulos de consulta/captura para FR05–FR08, exportación de reportes RP01–RP04 e interpretación asistida por IA.
 
 # VI. RESULTADOS Y DISCUSIÓN
 
@@ -634,7 +701,7 @@ Los anexos reúnen los formularios de recolección de datos que se utilizan en e
 | Anexo 7 | FR07 · Registro MMSE | Puntaje total, paciente, fecha y visita clínica; registra también MoCA, CDR y GDS de la misma visita. | Evaluador entrenado: en cada visita clínica. | K5 · RP02 |
 | Anexo 8 | FR08 · Agitación por turno | Total de episodios, turno observado, cobertura, fecha y responsable. | Cuidador del turno: al cierre de cada turno. | K7 · RP04 |
 
-RP01 = respuesta por sesión. RP02 = evolución de evaluaciones. RP03 = seguimiento de adherencia. RP04 = agitación por turno (secciones 5.1 y 5.2).
+RP01 = respuesta por sesión. RP02 = evolución de evaluaciones. RP03 = seguimiento de adherencia. RP04 = agitación por turno (permisos de acceso a reportes en la aplicación, sección V).
 
 El código de paciente vincula los registros de las distintas fichas. El código de sesión relaciona el diario con la música utilizada. Cada ficha identifica al responsable que la registra, y el sistema guarda automáticamente la fecha y hora de captura, la fecha de modificación y la ficha de origen (FR01 a FR08) de cada registro principal.
 
