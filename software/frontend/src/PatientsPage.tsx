@@ -217,9 +217,9 @@ export default function PatientsPage() {
     </div>
     {notice && <div className="fr04-success" role="status">{notice}</div>}
     {error && <div className="error-panel" role="alert">{error}</div>}
-    <div className="operation-columns" data-creating={creating}>
-      <section className="panel operation-stack">
-        <h2>Buscar pacientes</h2>
+    <section className="panel patient-filter-panel" aria-labelledby="patient-filter-heading">
+      <h2 id="patient-filter-heading">Buscar pacientes</h2>
+      <div className="patient-filter-grid">
         <label>Escenario<select disabled={saving} value={scenario} onChange={event => { setScenario(event.target.value as Scenario); setAppliedSearch(search.trim()); setPage(1); setSelected(null) }}>
           <option value="HIBRIDO">Híbrido</option><option value="SINTETICO_IA">Sintético IA</option>
         </select></label>
@@ -227,6 +227,11 @@ export default function PatientsPage() {
           {ALZHEIMER_LEVELS.map(lvl => <option key={lvl.code} value={lvl.code}>{lvl.label}</option>)}
         </select></label>
         <label>Buscar por código<input disabled={saving} value={search} maxLength={60} onChange={event => setSearch(event.target.value)} /></label>
+      </div>
+    </section>
+    <div className="operation-columns" data-creating={creating}>
+      <section className="panel operation-stack">
+        <h2>Resultados</h2>
         {list.error && <p className="operation-error" role="alert">{list.error} <button className="operation-text" onClick={list.refresh}>Reintentar</button></p>}
         {pageData?.datos_desactualizados && <p className="operation-help" role="status">Mostrando la última lectura disponible de SQL Server.</p>}
         <nav className="patient-pagination" aria-label="Paginación de pacientes">
