@@ -69,7 +69,7 @@ export default function App() {
       <div className="sidebar-footer">Alzheimer y musicoterapia · 2022–2024</div>
     </aside>
 
-    <main className="content">
+    <div className="content">
       <header className="topbar">
         <span>{section ? sections[section].title.toUpperCase() : 'CUENTA'}</span>
         <div className="topbar-right">
@@ -100,27 +100,29 @@ export default function App() {
           </div>
         </div>
       </header>
-      <div className="page">
-        {user.solo_lectura && <p className="source-pill mode-pill">Base local · Solo lectura</p>}
-        {demoMode && (
-          <div className="demo-banner" role="status">
-            <strong><Presentation size={15} /> Modo demostración activo:</strong>
-            <span>Se muestran las fórmulas y valores desglosados de cada medida, configuración de semáforos, fichas origen, citas textuales, adaptaciones y referencias APA/DOI en Indicadores y Formularios de Pacientes.</span>
-            <button type="button" className="operation-secondary" style={{ fontSize: 11, padding: '5px 10px' }} onClick={toggleDemoMode}>
-              Desactivar
-            </button>
-          </div>
-        )}
-        {signOutError && <div className="error-panel" role="alert">{signOutError}</div>}
-        {section === 'dashboard' ? <DashboardPage />
-          : section === 'forms' ? <PatientFormsPage />
-            : section === 'fr04' ? <FR04Page />
-              : section === 'patients' ? <PatientsPage />
-                : section === 'sessions' ? <SessionsPage />
-                  : section === 'settings' ? <SettingsPage />
-                    : <section className="panel"><h1>Tu cuenta está activa</h1><p>Tu rol no dispone de acceso a los módulos actuales.</p></section>}
-      </div>
-    </main>
+      <main key={section} className="page-scroll" tabIndex={0}>
+        <div className="page">
+          {user.solo_lectura && <p className="source-pill mode-pill">Base local · Solo lectura</p>}
+          {demoMode && (
+            <div className="demo-banner" role="status">
+              <strong><Presentation size={15} /> Modo demostración activo:</strong>
+              <span>Se muestran las fórmulas y valores desglosados de cada medida, configuración de semáforos, fichas origen, citas textuales, adaptaciones y referencias APA/DOI en Indicadores y Formularios de Pacientes.</span>
+              <button type="button" className="operation-secondary" style={{ fontSize: 11, padding: '5px 10px' }} onClick={toggleDemoMode}>
+                Desactivar
+              </button>
+            </div>
+          )}
+          {signOutError && <div className="error-panel" role="alert">{signOutError}</div>}
+          {section === 'dashboard' ? <DashboardPage />
+            : section === 'forms' ? <PatientFormsPage />
+              : section === 'fr04' ? <FR04Page />
+                : section === 'patients' ? <PatientsPage />
+                  : section === 'sessions' ? <SessionsPage />
+                    : section === 'settings' ? <SettingsPage />
+                      : <section className="panel"><h1>Tu cuenta está activa</h1><p>Tu rol no dispone de acceso a los módulos actuales.</p></section>}
+        </div>
+      </main>
+    </div>
 
     <AIDrawer onOpenSettings={() => setSelected('settings')} />
   </div>
