@@ -4,7 +4,7 @@
 }
 
 .indicator-loading { margin-top: 1.5rem; }
-.indicator-populations { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-bottom: 1rem; font-size: .8rem; color: #526779; }
+.indicator-populations { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-bottom: .65rem; font-size: .82rem; color: #526779; }
 .indicator-cards .kpi-card { min-height: 0; }
 .indicator-cards h3 { margin: .4rem 0 .75rem; }
 .indicator-reading > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .4rem; }
@@ -26,10 +26,42 @@
 .indicator-delta { white-space: nowrap; color: #435b6e; font-weight: 700; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .indicator-legend { display: flex; flex-wrap: wrap; gap: 1rem; color: #536779; font-size: .75rem; margin-top: .75rem; }
 .indicator-legend i { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .35rem; }
-.indicator-composition h3 { margin: .9rem 0 0; font-size: .83rem; }
-.indicator-composition .stacked-bar { margin: .55rem 0 .75rem; }
-.indicator-composition .composition-list { margin-bottom: .75rem; gap: .35rem; }
-.indicator-composition .composition-list > div { grid-template-columns: 9px 1fr auto; }
+.indicator-visuals .section-heading { margin: 21px 0 14px; }
+.indicator-visuals .section-heading h2 { margin: 0 0 4px; }
+.indicator-visual-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.indicator-visual-card { min-width: 0; border: 1px solid #dfe8ed; border-radius: 14px; padding: 19px 20px 10px; background: #fff; box-shadow: 0 5px 20px rgba(30,56,79,.035); }
+.indicator-visual-head { display: flex; align-items: flex-start; gap: 11px; min-height: 54px; }
+.indicator-visual-code { flex: none; border-radius: 7px; background: #e7f6f3; color: #0e766e; font: 800 12px Manrope,sans-serif; padding: 7px 8px; }
+.indicator-visual-head h3 { margin: 0 0 4px; font: 800 15px/1.25 Manrope,sans-serif; color: #203a4f; }
+.indicator-visual-head p { margin: 0; font-size: 11px; line-height: 1.4; color: #617789; }
+.indicator-visual-values { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 9px; margin-top: 14px; }
+.indicator-visual-value { min-width: 0; border-top: 3px solid; border-radius: 8px; padding: 10px 11px 9px; background: #f5f8fa; }
+.indicator-visual-value > span { color: #486174; font-size: 11px; font-weight: 750; }
+.indicator-visual-value > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+.indicator-visual-value strong { font: 800 24px/1.15 Manrope,sans-serif; color: #17374b; font-variant-numeric: tabular-nums; }
+.indicator-visual-value small { color: #5e7485; font-size: 11px; }
+.indicator-visual-value p { margin: 5px 0 0; font-size: 10.5px; line-height: 1.35; color: #657b89; }
+.indicator-visual-chart { width: 100%; height: 205px; margin-top: 7px; }
+.indicator-visual-empty { display: grid; place-items: center; min-height: 160px; color: #607587; font-size: 12px; }
+.indicator-trend-panel { margin-top: 16px; }
+.indicator-detail-disclosure { margin-top: 16px; border: 1px solid #dfe8ed; border-radius: 12px; background: #fff; overflow: hidden; }
+.indicator-detail-disclosure > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 17px 20px; cursor: pointer; color: #264354; }
+.indicator-detail-disclosure > summary::marker { color: #159b88; }
+.indicator-detail-disclosure > summary span { font: 800 14px Manrope,sans-serif; }
+.indicator-detail-disclosure > summary small { font-size: 11px; color: #688090; }
+.indicator-detail-disclosure[open] > summary { border-bottom: 1px solid #e6edf0; }
+.indicator-detail-disclosure > .indicator-table-wrap { border: 0; border-radius: 0; box-shadow: none; }
+.indicator-detail-disclosure > .indicator-cards { padding: 16px; }
+.alzheimer-disclosure { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; color: #217b73; }
+.alzheimer-disclosure > span { display: grid; gap: 3px; flex: 1; }
+.alzheimer-disclosure strong { font: 800 14px Manrope,sans-serif; color: #264354; }
+.alzheimer-disclosure small { font-size: 11px; color: #688090; }
+.alzheimer-disclosure .expanded { transform: rotate(180deg); }
+.alzheimer-chart-detail { border: 1px solid #e2eaee; border-radius: 9px; padding: 13px 15px 5px; }
+.alzheimer-chart-detail label { display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 750; color: #4e6677; }
+.alzheimer-chart-detail select { max-width: 100%; border: 1px solid #d5e0e5; border-radius: 7px; padding: 6px 8px; color: #29485a; background: #fff; }
+.kpi-breakdown-chart { width: 100%; height: 245px; cursor: pointer; }
+.kpi-breakdown-table-title { margin: 5px 0 0; font: 800 13px Manrope, sans-serif; color: #294155; }
 .module-navigation { display: grid; gap: .35rem; margin-top: 2.5rem; }
 
 @media (max-width: 760px) {
@@ -38,6 +70,10 @@
 
 @media (max-width: 1100px) {
   .indicators .indicator-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+  .indicator-visual-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 520px) {

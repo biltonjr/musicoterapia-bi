@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as echarts from 'echarts/core'
 import { BarChart, LineChart } from 'echarts/charts'
-import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { GridComponent, LegendComponent, MarkLineComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import { BookOpen, Brain, Calculator, ExternalLink, FileSpreadsheet, Filter, Sparkles } from 'lucide-react'
+import { BookOpen, Brain, Calculator, ChevronDown, ExternalLink, FileSpreadsheet, Filter, Sparkles } from 'lucide-react'
 import { useAppContext, usePageAIContext } from './AppContext'
 import { useSession } from './Auth'
 import {
@@ -21,7 +21,7 @@ import { populationLabels, scenarioLabels, useOperationQuery } from './operation
 import type { Population, Scenario } from './operations'
 import './indicators.css'
 
-echarts.use([LineChart, BarChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
+echarts.use([LineChart, BarChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, CanvasRenderer])
 
 type Rated<T> = T & { estado: SemaphoreStatus }
 type Filters = {
@@ -151,6 +151,15 @@ const signedDecimals = new Intl.NumberFormat('es-PE', {
 })
 const stageLabel: Record<SemaphoreStatus, string> = { verde: 'Verde', ambar: 'Ámbar', rojo: 'Rojo', sin_datos: 'Sin datos' }
 const colors: Record<Scenario, string> = { HIBRIDO: '#12887c', SINTETICO_IA: '#6659b5' }
+const visualNotes: Record<KpiId, string> = {
+  K1: 'Distribución de experiencias valoradas',
+  K2: 'Puntaje CMAI basal y último seguimiento',
+  K3: 'Puntaje CSDD basal y último seguimiento',
+  K4: 'Semanas que cumplen la dosis frente a las que no',
+  K5: 'Último puntaje MMSE promedio · escala de 0 a 30',
+  K6: 'Minutos hasta la primera respuesta positiva · menos es mejor',
+  K7: 'Episodios por turno: trimestre inicial y reciente',
+}
 const initialFilters: Filters = {
   escenario: 'COMPARAR',
   poblacion: 'incluidos',
@@ -454,6 +463,119 @@ function MetricComparison({
   </div>
 }
 
+function IndicatorVisualChart({ id, reports, thresholds }: { id: KpiId; reports: Dashboard[]; thresholds: ThresholdMap }) {
+  const container = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!container.current) return
+    const chart = echarts.init(container.current)
+    const scenarios = reports.map(report => scenarioLabels[report.filtros.escenario])
+    const axisLabel = { color: '#526a7d', fontSize: 11 }
+    const splitLine = { lineStyle: { color: '#e9eef2' } }
+    const tooltip = { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const },
+      valueFormatter: (value: unknown) => typeof value === 'number' ? fmtDec(value, id === 'K1' || id === 'K4' ? '%' : KPI_METADATA[id].unit) : '—' }
+
+    if (id === 'K1' || id === 'K4') {
+      const parts = id === 'K1'
+        ? [
+            { name: 'Positiva', color: '#159b88', values: reports.map(r => r.k1?.positivas ?? 0) },
+            { name: 'Neutra', color: '#e8b859', values: reports.map(r => r.k1?.neutras ?? 0) },
+            { name: 'Negativa', color: '#df8179', values: reports.map(r => r.k1?.negativas ?? 0) },
+          ]
+        : [
+            { name: 'Cumple dosis', color: '#159b88', values: reports.map(r => r.k4?.cumplen ?? 0) },
+            { name: 'No cumple', color: '#cbd8df', values: reports.map(r => r.k4?.no_cumplen ?? Math.max(0, (r.k4?.paciente_semanas ?? 0) - (r.k4?.cumplen ?? 0))) },
+          ]
+      const totals = reports.map(r => id === 'K1' ? r.k1?.participaciones_validas ?? 0 : r.k4?.paciente_semanas ?? 0)
+      chart.setOption({
+        grid: { left: 92, right: 18, top: 42, bottom: 27 },
+        legend: { top: 2, textStyle: { color: '#526a7d', fontSize: 11 } },
+        tooltip,
+        xAxis: { type: 'value', min: 0, max: 100, axisLabel: { ...axisLabel, formatter: '{value}%' }, splitLine },
+        yAxis: { type: 'category', data: scenarios, axisLabel, axisLine: { show: false }, axisTick: { show: false } },
+        series: parts.map(part => ({ name: part.name, type: 'bar', stack: 'total', barMaxWidth: 28,
+          itemStyle: { color: part.color },
+          data: part.values.map((value, index) => totals[index] ? 100 * value / totals[index] : null) })),
+      })
+    } else if (id === 'K2' || id === 'K3' || id === 'K7') {
+      const isK7 = id === 'K7'
+      chart.setOption({
+        grid: { left: 48, right: 18, top: reports.length > 1 ? 37 : 20, bottom: 33 },
+        legend: reports.length > 1 ? { top: 0, textStyle: { color: '#526a7d', fontSize: 11 } } : undefined,
+        tooltip: { ...tooltip, axisPointer: { type: 'line' } },
+        xAxis: { type: 'category', data: isK7 ? ['Inicial', 'Reciente'] : ['Basal', 'Seguimiento'],
+          axisLabel, axisLine: { lineStyle: { color: '#cfdbe1' } }, axisTick: { show: false } },
+        yAxis: { type: 'value', scale: true, axisLabel, splitLine },
+        series: reports.map(report => {
+          const item = id === 'K2' ? report.k2 : id === 'K3' ? report.k3 : report.k7
+          const start = isK7 ? report.k7?.tasa_inicial : item && 'promedio_basal' in item ? item.promedio_basal : null
+          const end = isK7 ? report.k7?.tasa_reciente : item && 'promedio_seguimiento' in item ? item.promedio_seguimiento : null
+          return { name: scenarioLabels[report.filtros.escenario], type: 'line', smooth: false,
+            symbol: 'circle', symbolSize: 10, data: [start ?? null, end ?? null],
+            lineStyle: { color: colors[report.filtros.escenario], width: 3 },
+            itemStyle: { color: colors[report.filtros.escenario] } }
+        }),
+      })
+    } else {
+      const values = reports.map(report => id === 'K5' ? report.k5?.promedio ?? null : report.k6?.tiempo_promedio_minutos ?? null)
+      const max = id === 'K5' ? 30 : Math.max(thresholds.K6.ambar, ...values.map(value => value ?? 0)) * 1.2
+      chart.setOption({
+        grid: { left: 92, right: 24, top: 14, bottom: 29 },
+        tooltip,
+        xAxis: { type: 'value', min: 0, max, axisLabel, splitLine },
+        yAxis: { type: 'category', data: scenarios, axisLabel, axisLine: { show: false }, axisTick: { show: false } },
+        series: [{ type: 'bar', barMaxWidth: 28, data: reports.map((report, index) => ({
+          value: values[index], itemStyle: { color: colors[report.filtros.escenario], borderRadius: [0, 5, 5, 0] },
+        })),
+        markLine: id === 'K6' ? { silent: true, symbol: 'none',
+          lineStyle: { color: '#d28b35', type: 'dashed' },
+          label: { formatter: `Meta ${fmtDec(thresholds.K6.verde, 'min')}`, color: '#98631e', fontSize: 10 },
+          data: [{ xAxis: thresholds.K6.verde }] } : undefined,
+        }],
+      })
+    }
+
+    const observer = new ResizeObserver(() => chart.resize())
+    observer.observe(container.current)
+    return () => { observer.disconnect(); chart.dispose() }
+  }, [id, reports, thresholds])
+
+  return <div className="indicator-visual-chart" ref={container} role="img" aria-label={`${id}: ${visualNotes[id]}`} />
+}
+
+function IndicatorVisuals({ reports, metrics, thresholds }: { reports: Dashboard[]; metrics: Metric[][]; thresholds: ThresholdMap }) {
+  const ids = KPI_ORDER.filter(id => metrics[0]?.some(metric => metric.id === id))
+  if (!ids.length) return null
+
+  return <section className="indicator-visuals">
+    <div className="section-heading"><div>
+      <h2>Lectura visual de los indicadores</h2>
+      <p className="intro">Cada gráfico muestra la medida principal de K1–K7 para el periodo y los filtros seleccionados.</p>
+    </div></div>
+    <div className="indicator-visual-grid">{ids.map(id => {
+      const readings = reports.flatMap((report, index) => {
+        const metric = metrics[index]?.find(item => item.id === id)
+        return metric ? [{ report, metric }] : []
+      })
+      return <article className="indicator-visual-card" key={id}>
+        <div className="indicator-visual-head"><span className="indicator-visual-code">{id}</span><div>
+          <h3>{KPI_METADATA[id].label}</h3><p>{visualNotes[id]}</p>
+        </div></div>
+        <div className="indicator-visual-values">{readings.map(({ report, metric }) => <div key={report.filtros.escenario}
+          className="indicator-visual-value" style={{ borderTopColor: colors[report.filtros.escenario] }}>
+          <span>{scenarioLabels[report.filtros.escenario]}</span>
+          <div><strong>{fmtDec(metric.value)}</strong>{metric.value !== null && <small>{metric.unit}</small>}
+            <span className={'indicator-status status-' + metric.status}>{stageLabel[metric.status]}</span></div>
+          <p>{fmtInt(metric.base)} {metric.baseLabel}</p>
+        </div>)}</div>
+        {readings.some(({ metric }) => metric.value !== null)
+          ? <IndicatorVisualChart id={id} reports={reports} thresholds={thresholds} />
+          : <p className="indicator-visual-empty">Sin datos para los filtros seleccionados.</p>}
+      </article>
+    })}</div>
+  </section>
+}
+
 function Trend({ reports }: { reports: Dashboard[] }) {
   const container = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -490,10 +612,19 @@ function Trend({ reports }: { reports: Dashboard[] }) {
   return <div className="chart" ref={container} role="img" aria-label="Tendencia mensual de experiencias positivas por escenario" />
 }
 
-function AlzheimerBarChart({ breakdowns, kpi }: { breakdowns: LevelBreakdown[]; kpi: KpiId }) {
+function KpiBreakdownChart({
+  breakdowns,
+  metric,
+  activeLevel,
+  onSelectLevel,
+}: {
+  breakdowns: LevelBreakdown[]
+  metric: Metric
+  activeLevel: AlzheimerLevel
+  onSelectLevel: (level: AlzheimerLevel) => void
+}) {
   const container = useRef<HTMLDivElement>(null)
-  const key = kpi.toLowerCase() as 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7'
-  const meta = KPI_METADATA[kpi]
+  const key = metric.id.toLowerCase() as 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7'
 
   useEffect(() => {
     if (!container.current) return
@@ -502,36 +633,61 @@ function AlzheimerBarChart({ breakdowns, kpi }: { breakdowns: LevelBreakdown[]; 
     const categories = levelCodes.map(code => getAlzheimerLevelInfo(code).shortLabel)
 
     chart.setOption({
-      grid: { left: 48, right: 16, top: 34, bottom: 38 },
-      legend: { top: 0, textStyle: { fontSize: 11, color: '#4d6578' } },
+      grid: { left: 88, right: 20, top: breakdowns.length > 1 ? 34 : 12, bottom: 25 },
+      legend: breakdowns.length > 1 ? { top: 0, textStyle: { fontSize: 11, color: '#4d6578' } } : undefined,
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
-        valueFormatter: (value: unknown) => typeof value === 'number' ? fmtDec(value, meta.unit) : '—',
+        formatter: (params: unknown) => {
+          type Point = { dataIndex: number; seriesIndex: number; marker: string; data: { value: number | null; base: number } }
+          const points = Array.isArray(params) ? params as Point[] : []
+          const level = levelCodes[points[0]?.dataIndex]
+          if (!level) return ''
+          return [
+            `<strong>${getAlzheimerLevelInfo(level).label}</strong>`,
+            ...points.map(point => {
+              const block = breakdowns[point.seriesIndex]
+              const patients = block?.niveles.find(row => row.nivel === level)?.pacientes
+              return `${point.marker}${scenarioLabels[block.escenario]}: <strong>${fmtDec(point.data.value, metric.unit)}</strong>`
+                + `<br/>${fmtInt(point.data.base)} ${metric.baseLabel} · ${fmtInt(patients)} pacientes`
+            }),
+          ].join('<br/>')
+        },
       },
-      xAxis: { type: 'category', data: categories, axisLabel: { fontSize: 11, color: '#465e71' } },
-      yAxis: {
+      xAxis: {
         type: 'value',
-        axisLabel: { formatter: meta.unit === '%' ? '{value}%' : '{value}' },
+        min: metric.unit === '%' || metric.id === 'K5' ? 0 : undefined,
+        max: metric.unit === '%' ? 100 : metric.id === 'K5' ? 30 : undefined,
+        axisLabel: { formatter: metric.unit === '%' ? '{value}%' : '{value}', fontSize: 10, color: '#607587' },
         splitLine: { lineStyle: { color: '#edf1f4' } },
       },
+      yAxis: { type: 'category', inverse: true, data: categories, axisLabel: { fontSize: 11, color: '#465e71' }, axisLine: { show: false }, axisTick: { show: false } },
       series: breakdowns.map(b => {
-        const byLevel = new Map(b.niveles.map(n => [n.nivel, n[key]?.valor ?? null]))
+        const byLevel = new Map(b.niveles.map(n => [n.nivel, n[key]]))
         return {
           name: scenarioLabels[b.escenario],
           type: 'bar',
-          barMaxWidth: 36,
-          itemStyle: { color: colors[b.escenario], borderRadius: [5, 5, 0, 0] },
-          data: levelCodes.map(code => byLevel.get(code) ?? null),
+          barMaxWidth: 18,
+          itemStyle: { color: colors[b.escenario], borderRadius: [0, 4, 4, 0] },
+          data: levelCodes.map(code => ({
+            value: byLevel.get(code)?.valor ?? null,
+            base: byLevel.get(code)?.base ?? 0,
+            itemStyle: { opacity: activeLevel === 'TODOS' || activeLevel === code ? 1 : 0.4 },
+          })),
         }
       }),
+    })
+    chart.on('click', params => {
+      const level = levelCodes[params.dataIndex]
+      if (level) onSelectLevel(activeLevel === level ? 'TODOS' : level)
     })
     const observer = new ResizeObserver(() => chart.resize())
     observer.observe(container.current)
     return () => { observer.disconnect(); chart.dispose() }
-  }, [breakdowns, key, meta.unit])
+  }, [breakdowns, key, metric, activeLevel, onSelectLevel])
 
-  return <div className="chart" style={{ height: 240 }} ref={container} role="img" aria-label={`Comparación de ${kpi} por nivel de Alzheimer (CDR)`} />
+  return <div className="kpi-breakdown-chart" ref={container} role="img"
+    aria-label={`${metric.id}: ${metric.label} por nivel de Alzheimer (CDR)`} />
 }
 
 function AlzheimerBreakdownSection({
@@ -541,6 +697,7 @@ function AlzheimerBreakdownSection({
   thresholds,
   activeLevel,
   availableKpis,
+  metrics,
   onSelectLevel,
 }: {
   breakdowns: LevelBreakdown[]
@@ -549,48 +706,41 @@ function AlzheimerBreakdownSection({
   thresholds: ThresholdMap
   activeLevel: AlzheimerLevel
   availableKpis: KpiId[]
+  metrics: Metric[]
   onSelectLevel: (level: AlzheimerLevel) => void
 }) {
-  const [chartKpi, setChartKpi] = useState<KpiId>('K5')
-  const selectedKpi = availableKpis.includes(chartKpi) ? chartKpi : (availableKpis[0] ?? 'K1')
+  const [expanded, setExpanded] = useState(false)
+  const [chartKpi, setChartKpi] = useState<KpiId>('K1')
+  const metric = metrics.find(item => item.id === chartKpi) ?? metrics[0]
 
   return <section className="panel alzheimer-section">
-    <div className="alzheimer-chart-controls">
-      <div>
-        <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 16 }}>
-          <Brain size={18} /> Relación por nivel de Alzheimer (CDR inicial)
-        </h2>
-        <p className="intro" style={{ marginTop: 3 }}>
-          Compara cómo evolucionan los indicadores según la gravedad clínica inicial en la escala CDR (Clinical Dementia Rating). Haz clic en un nivel para filtrar todo el tablero.
-        </p>
+    <button type="button" className="alzheimer-disclosure" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      <Brain size={20} />
+      <span><strong>Análisis adicional por nivel de Alzheimer</strong>
+        <small>Compara un indicador por CDR y consulta el detalle numérico.</small></span>
+      <ChevronDown size={18} className={expanded ? 'expanded' : ''} />
+    </button>
+    {expanded && <>
+      <div className="alzheimer-chart-controls">
+        <p className="intro">Haz clic en una barra o usa «Filtrar» en la tabla para aplicar un nivel CDR a todo el tablero.</p>
+        {activeLevel !== 'TODOS' && (
+          <button type="button" className="operation-secondary" onClick={() => onSelectLevel('TODOS')}>
+            Quitar filtro ({getAlzheimerLevelInfo(activeLevel).shortLabel})
+          </button>
+        )}
       </div>
-      {activeLevel !== 'TODOS' && (
-        <button type="button" className="operation-secondary" style={{ fontSize: 11 }} onClick={() => onSelectLevel('TODOS')}>
-          Quitar filtro de nivel ({getAlzheimerLevelInfo(activeLevel).shortLabel})
-        </button>
-      )}
-    </div>
-
-    {loading && <p className="operation-help" role="status">Calculando desglose por nivel de Alzheimer (CDR)…</p>}
-    {error && <p className="operation-error" role="alert">{error}</p>}
-
-    {!!breakdowns.length && <>
-      {!!availableKpis.length && (
-        <div className="alzheimer-metric-tabs" role="group" aria-label="Indicador en el gráfico por nivel de Alzheimer">
-          {availableKpis.map(id => (
-            <button
-              key={id}
-              type="button"
-              className={'alzheimer-metric-btn' + (selectedKpi === id ? ' active' : '')}
-              onClick={() => setChartKpi(id)}
-            >
-              {id} · {KPI_METADATA[id].label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {!!availableKpis.length && <AlzheimerBarChart breakdowns={breakdowns} kpi={selectedKpi} />}
+      {loading && <p className="operation-help" role="status">Calculando desglose por nivel de Alzheimer (CDR)…</p>}
+      {error && <p className="operation-error" role="alert">{error}</p>}
+      {!!breakdowns.length && <>
+        {metric && <div className="alzheimer-chart-detail">
+          <label>Indicador por CDR
+            <select value={metric.id} onChange={event => setChartKpi(event.target.value as KpiId)}>
+              {availableKpis.map(id => <option key={id} value={id}>{id} · {KPI_METADATA[id].label}</option>)}
+            </select>
+          </label>
+          <KpiBreakdownChart breakdowns={breakdowns} metric={metric} activeLevel={activeLevel} onSelectLevel={onSelectLevel} />
+        </div>}
+        <h3 className="kpi-breakdown-table-title">Detalle numérico por nivel CDR</h3>
 
       {breakdowns.map(block => (
         <div key={block.escenario} className="operation-stack" style={{ gap: 8 }}>
@@ -640,13 +790,13 @@ function AlzheimerBreakdownSection({
           </div>
         </div>
       ))}
+      </>}
     </>}
   </section>
 }
 
-function ExperiencePanels({ reports }: { reports: Dashboard[] }) {
-  return <div className="analysis-grid">
-    <section className="panel">
+function ExperienceTrendPanel({ reports }: { reports: Dashboard[] }) {
+  return <section className="panel indicator-trend-panel">
       <div className="panel-heading"><h2>Experiencias positivas por mes</h2></div>
       <div className="indicator-legend">{reports.map(report => {
         const scenario = report.filtros.escenario
@@ -654,26 +804,7 @@ function ExperiencePanels({ reports }: { reports: Dashboard[] }) {
       })}</div>
       {reports.some(report => report.respuesta_mensual?.length) ? <Trend reports={reports} />
         : <p className="empty-chart">Sin participaciones valoradas en el periodo.</p>}
-    </section>
-    <section className="panel">
-      <div className="panel-heading"><h2>Distribución de experiencias</h2></div>
-      {reports.map(({ filtros, k1 }) => {
-        if (!k1) return null
-        const portions = [
-          { label: 'Positiva', value: k1.positivas, color: 'teal' },
-          { label: 'Neutra', value: k1.neutras, color: 'gold' },
-          { label: 'Negativa', value: k1.negativas, color: 'coral' },
-        ]
-        return <div className="indicator-composition" key={filtros.escenario}>
-          <h3>{scenarioLabels[filtros.escenario]}</h3>
-          <div className="stacked-bar" aria-hidden="true">{portions.map(item => <span key={item.label}
-            className={item.color} style={{ width: (k1.participaciones_validas ? 100 * item.value / k1.participaciones_validas : 0) + '%' }} />)}</div>
-          <div className="composition-list">{portions.map(item => <div key={item.label}><i className={'color-dot ' + item.color} />
-            <span>{item.label}</span><strong>{fmtInt(item.value)}</strong></div>)}</div>
-        </div>
-      })}
-    </section>
-  </div>
+  </section>
 }
 
 export default function DashboardPage() {
@@ -707,10 +838,10 @@ export default function DashboardPage() {
   )
   const invalidDates = draft.desde > draft.hasta
 
-  function applyAlzheimerLevel(nextLevel: AlzheimerLevel) {
+  const applyAlzheimerLevel = useCallback((nextLevel: AlzheimerLevel) => {
     setDraft(prev => ({ ...prev, nivel: nextLevel }))
     setApplied(prev => ({ ...prev, nivel: nextLevel }))
-  }
+  }, [])
 
   const aiContext = useMemo(() => {
     if (!reports.length) return null
@@ -842,16 +973,20 @@ export default function DashboardPage() {
       })}</div>
       {reports.some(report => report.datos_desactualizados) &&
         <p className="operation-help" role="status">Mostrando la última lectura disponible del Datamart.</p>}
-      {metrics.length === 2
-        ? <MetricComparison first={metrics[0]} second={metrics[1]} demoMode={demoMode} thresholds={thresholds} />
-        : <div className="kpi-grid indicator-cards">{metrics[0].map(metric => <article className="kpi-card" key={metric.id}>
-          <span className="kpi-code">{metric.id}</span>
-          <h3>{metric.label}</h3>
-          <MetricReading metric={metric} />
-          {demoMode && <FormulaBlock id={metric.id} metric={metric} />}
-          {demoMode && <DemoKpiDetails id={metric.id} thresholds={thresholds} />}
-        </article>)}</div>}
-      {reports.some(report => report.k1) && <ExperiencePanels reports={reports} />}
+      <IndicatorVisuals reports={reports} metrics={metrics} thresholds={thresholds} />
+      {reports.some(report => report.k1) && <ExperienceTrendPanel reports={reports} />}
+      <details className="indicator-detail-disclosure" key={demoMode ? 'demo' : 'normal'} open={demoMode}>
+        <summary><span>Detalle numérico y fórmulas</span><small>Valores exactos, bases y diferencia entre escenarios</small></summary>
+        {metrics.length === 2
+          ? <MetricComparison first={metrics[0]} second={metrics[1]} demoMode={demoMode} thresholds={thresholds} />
+          : <div className="kpi-grid indicator-cards">{metrics[0].map(metric => <article className="kpi-card" key={metric.id}>
+            <span className="kpi-code">{metric.id}</span>
+            <h3>{metric.label}</h3>
+            <MetricReading metric={metric} />
+            {demoMode && <FormulaBlock id={metric.id} metric={metric} />}
+            {demoMode && <DemoKpiDetails id={metric.id} thresholds={thresholds} />}
+          </article>)}</div>}
+      </details>
       <AlzheimerBreakdownSection
         breakdowns={breakdowns}
         loading={levelBreakdown.loading}
@@ -859,6 +994,7 @@ export default function DashboardPage() {
         thresholds={thresholds}
         activeLevel={applied.nivel}
         availableKpis={availableKpis}
+        metrics={metrics[0]}
         onSelectLevel={applyAlzheimerLevel}
       />
       <section className="method-panel"><div><strong>Cómo leer los indicadores</strong>
