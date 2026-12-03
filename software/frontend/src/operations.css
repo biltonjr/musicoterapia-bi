@@ -3,6 +3,37 @@
 .dashboard-retry { align-self: flex-start; }
 .patient-filter-panel { display: grid; gap: 13px; }
 .patient-filter-grid { display: grid; grid-template-columns: minmax(170px, .8fr) minmax(220px, 1.2fr) minmax(230px, 1.35fr); gap: 13px; align-items: end; }
+.patient-directory-panel { gap: 14px; }
+.patient-directory-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.patient-directory-heading .operation-help { margin-top: 4px; }
+.patient-data-notice { color: #785819; background: #fff7e3; border: 1px solid #f0e0b4; border-radius: 7px; padding: 6px 9px; font-size: .72rem; }
+.patient-table-wrap { width: 100%; overflow-x: auto; border: 1px solid #e1e9ec; border-radius: 9px; }
+.patient-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: .79rem; }
+.patient-table th, .patient-table td { padding: 11px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid #e9eef0; }
+.patient-table thead th { background: #f4f8f9; color: #5d7484; font-size: .7rem; font-weight: 750; white-space: nowrap; }
+.patient-table tbody tr:last-child > * { border-bottom: 0; }
+.patient-table tbody tr:hover { background: #f7fbfa; }
+.patient-table tbody th { color: #254356; font-weight: 700; }
+.patient-table-code, .patient-table-date { font-variant-numeric: tabular-nums; }
+.patient-program-active { display: inline-flex; padding: 3px 8px; border: 1px solid #c8e8df; border-radius: 999px; background: #edf8f4; color: #26715f; font-size: .7rem; white-space: nowrap; }
+.patient-program-ended { color: #60798b; white-space: nowrap; }
+.patient-open-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #c9dbdf; border-radius: 7px; padding: 7px 9px; background: #f7fafb; color: #385a6b; font: 700 .74rem 'DM Sans', sans-serif; white-space: nowrap; }
+.patient-open-button:hover { border-color: #9acfc5; background: #edf8f5; color: #17685d; }
+.patient-table-state { height: 86px; text-align: center !important; color: #637c8b; }
+.patient-directory-panel .patient-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; border-top: 1px solid #e9eef0; padding-top: 12px; }
+.patient-pagination-actions { display: flex; gap: 8px; }
+.patient-ficha-dialog { width: min(940px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid #d5e1e5; border-radius: 14px; background: #f5f8f9; color: #233c50; box-shadow: 0 20px 54px rgba(21, 47, 63, .24); }
+.patient-ficha-dialog::backdrop { background: rgba(18, 38, 52, .46); }
+.patient-ficha-dialog-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 17px 21px; border-bottom: 1px solid #e1e9ec; background: #fff; }
+.operation-page .patient-ficha-dialog-header h2 { margin: 0; color: #203b50; font: 800 1.15rem/1.3 Manrope, sans-serif; }
+.patient-ficha-dialog-header p { margin: 3px 0 0; color: #617a8a; font-size: .78rem; }
+.patient-dialog-close { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 1px solid #dbe5e8; border-radius: 8px; background: #f7fafb; color: #496273; }
+.patient-dialog-close:hover { border-color: #b7d9d2; background: #edf8f5; color: #17685d; }
+.patient-ficha-dialog-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; max-height: calc(100dvh - 105px); overflow: auto; overscroll-behavior: contain; padding: 15px; }
+.patient-profile-section { min-width: 0; }
+.patient-profile-wide, .patient-dialog-state { grid-column: 1 / -1; }
+.patient-dialog-state { margin: 0; padding: 14px; border: 1px solid #e1e9ec; border-radius: 10px; background: #fff; }
+.patient-dialog-notice { color: #26715f; border-color: #c8e8df; background: #edf8f4; }
 .operation-heading, .operation-subheading {
   display: flex;
   justify-content: space-between;
@@ -65,11 +96,17 @@
 @media (max-width: 760px) {
   .patient-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .patient-filter-grid label:last-child { grid-column: 1 / -1; }
+  .patient-ficha-dialog { max-height: calc(100dvh - 20px); }
+  .patient-ficha-dialog-body { max-height: calc(100dvh - 92px); grid-template-columns: 1fr; }
+  .patient-profile-wide, .patient-dialog-state { grid-column: auto; }
 }
 @media (max-width: 520px) {
   .operation-form-grid { grid-template-columns: 1fr; }
   .patient-filter-grid { grid-template-columns: 1fr; }
   .patient-filter-grid label:last-child { grid-column: auto; }
+  .patient-ficha-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); border-radius: 11px; }
+  .patient-ficha-dialog-header { padding: 12px 14px; }
+  .patient-ficha-dialog-body { max-height: calc(100dvh - 76px); gap: 9px; padding: 9px; }
   .operation-heading { flex-wrap: wrap; }
   .operation-heading h1 { font-size: 1.55rem; }
 }

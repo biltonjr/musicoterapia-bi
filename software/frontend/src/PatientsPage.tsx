@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Brain } from 'lucide-react'
+import { Brain, FileText, X } from 'lucide-react'
 import { usePageAIContext } from './AppContext'
 import { useSession } from './Auth'
 import { ALZHEIMER_LEVELS, getAlzheimerLevelInfo } from './metadata'
@@ -73,6 +73,16 @@ type PatientPage = {
 }
 const number = new Intl.NumberFormat('es-PE')
 
+function displayDate(value: string | null) {
+  if (!value) return '—'
+  const parts = value.slice(0, 10).split('-')
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : value
+}
+
+function displaySex(value: string | null) {
+  return value ? value.toLowerCase().replaceAll('_', ' ') : '—'
+}
+
 function ProgramFields({ patient }: { patient?: Patient }) {
   return <>
     <label>Sexo registrado<select name="sexo" defaultValue={patient?.sexo ?? ''}>
@@ -112,7 +122,8 @@ export default function PatientsPage() {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const results = useRef<HTMLDivElement>(null)
+  const fichaDialog = useRef<HTMLDialogElement>(null)
+  const fichaTrigger = useRef<HTMLButtonElement | null>(null)
   const searching = search.trim() !== appliedSearch
   const params = new URLSearchParams({ escenario: scenario, buscar: appliedSearch, nivel: levelFilter, pagina: String(page) })
   const list = useOperationQuery<PatientPage>(`/api/pacientes?${params}`)
@@ -128,8 +139,17 @@ export default function PatientsPage() {
   }, [search, searching])
 
   useEffect(() => {
-    if (results.current) results.current.scrollTop = 0
-  }, [scenario, levelFilter, appliedSearch, page])
+    const dialog = fichaDialog.current
+    if (!dialog) return
+    if (selected !== null && !creating) {
+      if (!dialog.open) {
+        dialog.showModal()
+        dialog.querySelector<HTMLButtonElement>('.patient-dialog-close')?.focus()
+      }
+    } else if (dialog.open) {
+      dialog.close()
+    }
+  }, [selected, creating])
 
   async function save(path: string, method: 'POST' | 'PUT', body: object, message: string) {
     if (saving) return
@@ -229,72 +249,107 @@ export default function PatientsPage() {
         <label>Buscar por código<input disabled={saving} value={search} maxLength={60} onChange={event => setSearch(event.target.value)} /></label>
       </div>
     </section>
-    <div className="operation-columns" data-creating={creating}>
-      <section className="panel operation-stack">
-        <h2>Resultados</h2>
-        {list.error && <p className="operation-error" role="alert">{list.error} <button className="operation-text" onClick={list.refresh}>Reintentar</button></p>}
-        {pageData?.datos_desactualizados && <p className="operation-help" role="status">Mostrando la última lectura disponible de SQL Server.</p>}
-        <nav className="patient-pagination" aria-label="Paginación de pacientes">
-          <div className="operation-actions">
-            <button type="button" className="operation-secondary" disabled={page === 1 || saving || searching || list.loading} onClick={() => setPage(value => value - 1)}>Anterior</button>
-            <button type="button" className="operation-secondary" disabled={!pageData?.hay_mas || saving || searching || list.loading} onClick={() => setPage(value => value + 1)}>Siguiente</button>
-          </div>
-          <p className="operation-help" role="status">{pageData && !searching
-            ? pageData.total > 0 ? `Página ${number.format(page)} de ${number.format(pageData.total_paginas)} · ${number.format(resultStart)}–${number.format(resultEnd)} de ${number.format(pageData.total)} pacientes` : '0 pacientes'
-            : searching || list.loading ? `Consultando página ${number.format(page)}…` : `Página ${number.format(page)}`}</p>
-        </nav>
-        {!searching && pageData?.total === 0 && <p className="operation-help">No hay pacientes que coincidan con la búsqueda.</p>}
-        <div className="operation-result-list patient-results" ref={results}>
-          {list.data?.pacientes.map(row => {
-            const lvl = getAlzheimerLevelInfo(row.nivel_alzheimer_codigo)
-            return <button type="button" key={row.id_paciente} className="operation-result patient-result-item"
-              aria-pressed={selected === row.id_paciente && !creating} disabled={saving || searching}
-              onClick={() => { setSelected(row.id_paciente); setCreating(false); setError(''); setNotice('') }}>
-              <div className="patient-result-top">
-                <strong>{row.codigo_paciente}</strong>
-                <small>{row.fecha_ingreso_programa}</small>
-              </div>
-              {row.nivel_alzheimer_codigo && (
-                <div className="patient-result-meta">
-                  <span className={'alzheimer-pill ' + lvl.tone}>{lvl.shortLabel}</span>
-                </div>
-              )}
-            </button>
-          })}
+    {creating && <section className="panel operation-stack patient-create-panel" aria-labelledby="patient-create-heading">
+      <h2 id="patient-create-heading">Alta de paciente</h2>
+      <p className="operation-help">Usa un código interno. Evita nombres y números de documento.</p>
+      <form className="operation-stack" onSubmit={create}>
+        <div className="operation-form-grid">
+          <label>Código del paciente<input name="codigo_paciente" maxLength={60} pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" required /></label>
+          <label>Escenario de registro<select name="escenario" defaultValue={scenario}>
+            <option value="HIBRIDO">Híbrido</option><option value="SINTETICO_IA">Sintético IA</option>
+          </select></label>
+          <ProgramFields />
         </div>
-      </section>
-      <div className="operation-stack">
-        {creating && <section className="panel operation-stack">
-          <h2>Alta de paciente</h2>
-          <p className="operation-help">Usa un código interno. Evita nombres y números de documento.</p>
-          <form className="operation-stack" onSubmit={create}>
-            <div className="operation-form-grid">
-              <label>Código del paciente<input name="codigo_paciente" maxLength={60} pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" required /></label>
-              <label>Escenario de registro<select name="escenario" defaultValue={scenario}>
-                <option value="HIBRIDO">Híbrido</option><option value="SINTETICO_IA">Sintético IA</option>
-              </select></label>
-              <ProgramFields />
-            </div>
-            <div className="operation-actions"><button className="operation-primary" disabled={saving}>{saving ? 'Guardando…' : 'Registrar paciente'}</button>
-              <button className="operation-secondary" type="button" disabled={saving} onClick={() => { setCreating(false); setError('') }}>Cancelar</button></div>
-          </form>
-        </section>}
-        {detail.loading && <section className="panel"><p className="operation-help" role="status">Cargando ficha…</p></section>}
-        {detail.error && <section className="panel"><p className="operation-error" role="alert">{detail.error} <button className="operation-text" onClick={detail.refresh}>Reintentar</button></p></section>}
-        {!creating && selected === null && <section className="panel"><p className="operation-help">Selecciona un paciente para ver su ficha.</p></section>}
+        <div className="operation-actions"><button className="operation-primary" disabled={saving}>{saving ? 'Guardando…' : 'Registrar paciente'}</button>
+          <button className="operation-secondary" type="button" disabled={saving} onClick={() => { setCreating(false); setError('') }}>Cancelar</button></div>
+      </form>
+    </section>}
+    <section className="panel operation-stack patient-directory-panel" aria-labelledby="patient-directory-heading">
+      <div className="patient-directory-heading">
+        <div><h2 id="patient-directory-heading">Directorio de pacientes</h2>
+          <p className="operation-help">{pageData ? `${number.format(pageData.total)} pacientes` : 'Pacientes registrados'}</p></div>
+        {pageData?.datos_desactualizados && <span className="patient-data-notice" role="status">Última lectura disponible de SQL Server</span>}
+      </div>
+      {list.error && <p className="operation-error" role="alert">{list.error} <button className="operation-text" onClick={list.refresh}>Reintentar</button></p>}
+      <div className="patient-table-wrap" aria-busy={list.loading || searching}>
+        <table id="patient-directory-table" className="patient-table" aria-label={`Pacientes del escenario ${scenarioLabels[scenario]}`}>
+          <thead><tr><th scope="col">Código</th><th scope="col">Nivel CDR</th><th scope="col">Sexo</th>
+            <th scope="col">Ingreso</th><th scope="col">Salida</th><th scope="col">Ficha</th></tr></thead>
+          <tbody>
+            {(list.loading || searching) && <tr><td className="patient-table-state" colSpan={6} role="status">Consultando pacientes…</td></tr>}
+            {!list.loading && !searching && list.error && <tr><td className="patient-table-state" colSpan={6}>No se pudo cargar el directorio.</td></tr>}
+            {!list.loading && !searching && !list.error && pageData?.total === 0 && <tr><td className="patient-table-state" colSpan={6}>No hay pacientes que coincidan con estos filtros.</td></tr>}
+            {!list.loading && !searching && !list.error && list.data?.pacientes.map(row => {
+              const level = getAlzheimerLevelInfo(row.nivel_alzheimer_codigo)
+              return <tr key={row.id_paciente}>
+                <th scope="row"><strong className="patient-table-code">{row.codigo_paciente}</strong></th>
+                <td><span className={'alzheimer-pill ' + level.tone}>{row.nivel_alzheimer_codigo ? level.shortLabel : 'Sin CDR'}</span></td>
+                <td>{displaySex(row.sexo)}</td>
+                <td className="patient-table-date">{displayDate(row.fecha_ingreso_programa)}</td>
+                <td>{row.fecha_salida_programa
+                  ? <span className="patient-program-ended">{displayDate(row.fecha_salida_programa)}</span>
+                  : <span className="patient-program-active">En programa</span>}</td>
+                <td><button type="button" className="patient-open-button" disabled={saving || searching}
+                  aria-label={`Ver ficha de ${row.codigo_paciente}`}
+                  onClick={event => { fichaTrigger.current = event.currentTarget; setSelected(row.id_paciente); setCreating(false); setError(''); setNotice('') }}>
+                  <FileText size={15} aria-hidden="true" /> Ver ficha
+                </button></td>
+              </tr>
+            })}
+          </tbody>
+        </table>
+      </div>
+      <nav className="patient-pagination" aria-label="Paginación del directorio">
+        <p className="operation-help" role="status" aria-live="polite">{pageData && !searching
+          ? pageData.total > 0
+            ? `Mostrando ${number.format(resultStart)}–${number.format(resultEnd)} de ${number.format(pageData.total)} · página ${number.format(pageData.pagina)} de ${number.format(pageData.total_paginas)}`
+            : '0 pacientes'
+          : searching || list.loading ? `Consultando página ${number.format(page)}…`
+            : list.error ? 'No se pudo cargar la página.' : `Página ${number.format(page)}`}</p>
+        <div className="patient-pagination-actions">
+          <button type="button" className="operation-secondary" aria-controls="patient-directory-table"
+            disabled={page === 1 || saving || searching || list.loading}
+            onClick={() => setPage(value => value - 1)}>Anterior</button>
+          <button type="button" className="operation-secondary" aria-controls="patient-directory-table"
+            disabled={!pageData?.hay_mas || saving || searching || list.loading}
+            onClick={() => setPage(value => value + 1)}>Siguiente</button>
+        </div>
+      </nav>
+    </section>
+    <dialog ref={fichaDialog} className="patient-ficha-dialog" aria-labelledby="patient-ficha-heading"
+      onCancel={event => { event.preventDefault(); setSelected(null) }}
+      onClose={() => {
+        setSelected(null)
+        const trigger = fichaTrigger.current
+        fichaTrigger.current = null
+        if (trigger?.isConnected) trigger.focus()
+      }}
+      onClick={event => { if (event.target === fichaDialog.current) setSelected(null) }}>
+      <header className="patient-ficha-dialog-header">
+        <div><h2 id="patient-ficha-heading">{patient?.codigo_paciente ?? 'Ficha del paciente'}</h2>
+          {patient && <p>{scenarioLabels[patient.escenario]}</p>}</div>
+        <button type="button" className="patient-dialog-close" aria-label="Cerrar ficha"
+          onClick={() => setSelected(null)}><X size={19} aria-hidden="true" /></button>
+      </header>
+      <div className="patient-ficha-dialog-body">
+        {notice && <p className="patient-dialog-notice patient-dialog-state" role="status">{notice}</p>}
+        {error && <p className="operation-error patient-dialog-state" role="alert">{error}</p>}
+        {detail.loading && <p className="operation-help patient-dialog-state" role="status">Cargando ficha…</p>}
+        {detail.error && <p className="operation-error patient-dialog-state" role="alert">{detail.error} <button className="operation-text" onClick={detail.refresh}>Reintentar</button></p>}
         {patient && <>
-          <section className="panel operation-stack">
-            <div className="operation-subheading"><h2>{patient.codigo_paciente}</h2><span>{scenarioLabels[patient.escenario]}</span></div>
+          <section className="panel operation-stack patient-profile-section">
+            <h2>Datos del programa</h2>
             {canCreate ? <form className="operation-stack" key={`${patient.id_paciente}-${patient.fecha_ingreso_programa}-${patient.fecha_salida_programa}-${patient.sexo}`}
               onSubmit={event => { event.preventDefault(); void save(`/api/pacientes/${patient.id_paciente}/programa`, 'PUT', programValues(new FormData(event.currentTarget)), 'Datos del programa actualizados.') }}>
               <div className="operation-form-grid"><ProgramFields patient={patient} /></div>
               <div className="operation-actions"><button className="operation-primary" disabled={saving}>Guardar datos del programa</button></div>
             </form> : <dl className="operation-summary">
-              <div><dt>Ingreso</dt><dd>{patient.fecha_ingreso_programa}</dd></div><div><dt>Salida</dt><dd>{patient.fecha_salida_programa ?? '—'}</dd></div>
-              <div><dt>Sexo registrado</dt><dd>{patient.sexo?.toLowerCase().replaceAll('_', ' ') ?? '—'}</dd></div>
+              <div><dt>Ingreso</dt><dd>{displayDate(patient.fecha_ingreso_programa)}</dd></div>
+              <div><dt>Salida</dt><dd>{displayDate(patient.fecha_salida_programa)}</dd></div>
+              <div><dt>Sexo registrado</dt><dd>{displaySex(patient.sexo)}</dd></div>
             </dl>}
           </section>
-          {alzheimer && <section className="panel operation-stack">
+          {alzheimer && <section className="panel operation-stack patient-profile-section">
             <div className="alzheimer-profile-head">
               <strong><Brain size={16} /> Nivel de Alzheimer y estadio clínico</strong>
               <span className={'alzheimer-pill ' + getAlzheimerLevelInfo(alzheimer.cdr_ultimo ?? alzheimer.cdr_inicial).tone}>
@@ -308,10 +363,10 @@ export default function PatientsPage() {
               <div><dt>Último MMSE válido</dt><dd>{alzheimer.mmse_ultimo == null ? '—' : `${alzheimer.mmse_ultimo} / 30 (${alzheimer.mmse_categoria})`}</dd></div>
             </dl>
           </section>}
-          {canViewClinical && user.solo_lectura && <section className="panel operation-stack">
+          {canViewClinical && user.solo_lectura && <section className="panel operation-stack patient-profile-section patient-profile-wide">
             <h2>Perfil clínico</h2>
             {clinical ? <dl className="operation-summary">
-              <div><dt>Última visita</dt><dd>{clinical.fecha_visita}</dd></div>
+              <div><dt>Última visita</dt><dd>{displayDate(clinical.fecha_visita)}</dd></div>
               <div><dt>Edad en la visita</dt><dd>{clinical.edad_paciente_en_visita ?? '—'}</dd></div>
               <div><dt>Diagnóstico registrado</dt><dd>{clinical.nombre_diagnostico ?? '—'}</dd></div>
               <div><dt>Código CIE-10</dt><dd>{clinical.codigo_cie10 ?? '—'}</dd></div>
@@ -323,16 +378,16 @@ export default function PatientsPage() {
               <ul className="operation-track-list">{medications.map(name => <li key={name}>{name}</li>)}</ul>
             </div>}
           </section>}
-          {canViewPreferences && user.solo_lectura && preferences && <section className="panel operation-stack">
+          {canViewPreferences && user.solo_lectura && preferences && <section className="panel operation-stack patient-profile-section patient-profile-wide">
             <h2>Preferencias musicales</h2>
             <dl className="operation-summary">
               <div><dt>Preferencias</dt><dd>{preferences.preferencias ?? '—'}</dd></div>
               <div><dt>Música a evitar</dt><dd>{preferences.musica_a_evitar ?? '—'}</dd></div>
             </dl>
           </section>}
-          {canSaveClinical && <section className="panel operation-stack">
+          {canSaveClinical && <section className="panel operation-stack patient-profile-section patient-profile-wide">
             <h2>Perfil clínico</h2>
-            {clinical && <p className="operation-help">Última visita registrada el {clinical.fecha_visita}.</p>}
+            {clinical && <p className="operation-help">Última visita registrada el {displayDate(clinical.fecha_visita)}.</p>}
             <form className="operation-stack" onSubmit={event => saveClinical(event, patient.id_paciente)}>
               <div className="operation-form-grid">
                 <label>Fecha de la visita<input name="fecha_visita" type="date" defaultValue={localToday()} required /></label>
@@ -355,7 +410,7 @@ export default function PatientsPage() {
               <div className="operation-actions"><button className="operation-primary" disabled={saving}>Registrar nueva visita</button></div>
             </form>
           </section>}
-          {canSavePreferences && <section className="panel operation-stack">
+          {canSavePreferences && <section className="panel operation-stack patient-profile-section patient-profile-wide">
             <h2>Preferencias musicales</h2>
             <form className="operation-stack" onSubmit={event => {
               event.preventDefault()
@@ -377,6 +432,6 @@ export default function PatientsPage() {
           </section>}
         </>}
       </div>
-    </div>
+    </dialog>
   </div>
 }
