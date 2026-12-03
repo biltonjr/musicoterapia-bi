@@ -4,9 +4,12 @@ Aplicación web para explorar indicadores descriptivos de musicoterapia en los d
 
 ## Estado actual
 
-- **Tablero K1–K7:** valores, denominadores y semáforos del informe. Permite comparar ambos escenarios y selecciona por defecto a los pacientes elegibles.
-- **FR01–FR03:** consulta de pacientes seudonimizados, su perfil clínico por rol y el diario de sesiones con la música que consta en la base.
-- **FR04:** adherencia semanal calculada a partir de FR03, con el detalle de las sesiones de cada paciente.
+- **Tablero K1–K7:** valores, fórmulas utilizadas, desglose numérico de cada medida de la fórmula, denominadores y semáforos dinámicos (configurables desde **Configuración** y restablecibles a los valores del documento). Permite comparar ambos escenarios y selecciona por defecto a los pacientes elegibles.
+- **Formularios de Pacientes (FR01–FR08):** módulo unificado de solo lectura en el sidebar que carga directamente desde el OLTP (`BD_Musicoterapia_Alzheimer`) los ocho formularios llenados por paciente indicando su código (`FR01`–`FR08`) y nombre oficial.
+- **Modo demostración (header):** al activarse, muestra en **Formularios de Pacientes** la descripción del formulario, fuente y enlace DOI, cita textual original y explicación de su adaptación; y en **Indicadores (K1–K7)** muestra la configuración activa de los semáforos (Verde/Ámbar/Rojo), fichas origen y referencias APA 7 con enlace DOI.
+- **Configuración (sidebar):** permite personalizar los umbrales de los semáforos K1–K7 (con botón para regresarlos a los valores del documento) y configurar el proveedor de IA.
+- **Análisis por IA bajo demanda (header):** analiza toda la página visible o elementos específicos seleccionados. Usa **OpenAI (`gpt-5.4-mini`)** por defecto y permite cambiar a **Anthropic (Claude)**, **Google Gemini** o cualquier proveedor compatible con OpenAI (Ollama, OpenRouter, Groq, DeepSeek).
+- **FR01–FR04 operativos:** se conservan las vistas de Pacientes, Sesiones y Control semanal.
 - La API consulta la OLTP nueva en solo lectura y valida las cuentas y permisos existentes en `usuario_sistema`.
 - Ambas bases están en SQL Server local (`localhost` vía Shared Memory; evitar el puerto `1434` porque corresponde al Dedicated Admin Connection de conexión única).
 
@@ -15,9 +18,9 @@ Aplicación web para explorar indicadores descriptivos de musicoterapia en los d
 | Fase | Entregable | Estado |
 | --- | --- | --- |
 | 1. Base funcional | React + Vite + TypeScript, FastAPI, consultas de solo lectura a SQL Server, filtros y K1–K3 con consultas visibles en código. | Primera versión completada y verificada localmente. |
-| 2. Reportes transaccionales | RP01 y RP02 con detalles por paciente/periodo, trazabilidad de denominadores, filtros válidos por indicador y exportación sencilla. | Pendiente. |
+| 2. Reportes transaccionales | Formularios FR01–FR08 en solo lectura desde el OLTP, fórmulas y medidas visibles por KPI, trazabilidad y Modo demostración. | Implementado y verificado localmente. |
 | 3. Resto de indicadores | FR04 automático, adherencia, MMSE, latencia y reducción de episodios por turno. | K4–K7 disponibles en el tablero y FR04 semanal habilitado. |
-| 4. Interpretación asistida por IA | Explicaciones de agregados y límites de lectura, sin entrenar modelos predictivos ni emitir diagnósticos clínicos automáticos. | Pendiente. |
+| 4. Interpretación asistida por IA | Análisis descriptivo bajo demanda de la página completa o elementos específicos (OpenAI `gpt-5.4-mini` por defecto, multi-proveedor), sin diagnósticos clínicos automáticos. | Implementado y verificado con pruebas unitarias. |
 | 5. ETL y Datamart | Cargar y reconciliar indicadores dimensionales. | Carga validada e integrada al tablero K1–K7. |
 | 6. Despliegue y entrega | Empaquetar interfaz y API, configurar conexión y respaldos de SQL Server, documentar instalación y evidencia de los indicadores. | Configuración de Vercel incluida. La conexión depende del acceso a Azure SQL. |
 

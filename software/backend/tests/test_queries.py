@@ -17,8 +17,58 @@ class DimensionalDashboardTests(unittest.TestCase):
         self.assertEqual(result["k1"]["participaciones_validas"], 5)
         self.assertEqual(result["k1"]["estado"], "ambar")
         self.assertEqual(result["k6"]["tiempo_promedio_minutos"], 4.25)
+        self.assertEqual(result["k6"]["minutos_respuesta"], 8.5)
+        self.assertEqual(result["k6"]["respuestas_observadas"], 3)
         self.assertEqual(result["k6"]["tasa_sin_respuesta"], 40)
         self.assertEqual(result["k6"]["estado"], "ambar")
+
+    def test_clinical_and_agitation_expose_formula_measures(self):
+        pairs = [
+            {
+                "instrumento": "CMAI",
+                "pares": 4,
+                "reduccion": Decimal("7.5"),
+                "promedio_basal": Decimal("62.0"),
+                "promedio_seguimiento": Decimal("54.5"),
+                "suma_basal": Decimal("248.0"),
+                "suma_seguimiento": Decimal("218.0"),
+                "suma_reduccion": Decimal("30.0"),
+                "respondedores": 3,
+                "basales_sobre_corte": 0,
+                "cruces_corte": 0,
+            },
+            {
+                "instrumento": "CSDD",
+                "pares": 2,
+                "reduccion": Decimal("3.5"),
+                "promedio_basal": Decimal("14.0"),
+                "promedio_seguimiento": Decimal("10.5"),
+                "suma_basal": Decimal("28.0"),
+                "suma_seguimiento": Decimal("21.0"),
+                "suma_reduccion": Decimal("7.0"),
+                "respondedores": 0,
+                "basales_sobre_corte": 2,
+                "cruces_corte": 1,
+            },
+        ]
+        mmse = {
+            "pacientes": 5,
+            "promedio": Decimal("21.4"),
+            "suma_puntaje": Decimal("107.0"),
+            "variacion": Decimal("-0.5"),
+            "suma_variacion": Decimal("-2.0"),
+            "promedio_inicial": Decimal("21.9"),
+            "pacientes_con_variacion": 4,
+        }
+        result = indicadores.clinical_metrics(pairs, mmse)
+        self.assertEqual(result["k2"]["suma_reduccion"], 30.0)
+        self.assertEqual(result["k2"]["promedio_basal"], 62.0)
+        self.assertEqual(result["k2"]["promedio_seguimiento"], 54.5)
+        self.assertEqual(result["k3"]["suma_reduccion"], 7.0)
+        self.assertEqual(result["k3"]["cruces_corte"], 1)
+        self.assertEqual(result["k5"]["suma_puntaje"], 107.0)
+        self.assertEqual(result["k5"]["suma_variacion"], -2.0)
+        self.assertEqual(result["k5"]["estado"], "ambar")
 
     def test_scope_is_passed_to_the_datamart_and_excludes_other_reports(self):
         start, end = date(2024, 1, 1), date(2024, 1, 31)

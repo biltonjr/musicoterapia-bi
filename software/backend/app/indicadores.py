@@ -57,7 +57,10 @@ def response_metrics(months):
         },
         "k6": {
             "tiempo_promedio_minutos": number(response_minutes), "estado": status("k6", response_minutes),
-            "con_respuesta": sums["con_respuesta"], "sin_respuesta": sums["sin_respuesta"],
+            "minutos_respuesta": number(sums["minutos_respuesta"]),
+            "con_respuesta": sums["con_respuesta"],
+            "respuestas_observadas": sums["respuestas_observadas"],
+            "sin_respuesta": sums["sin_respuesta"],
             "observaciones_validas": observed,
             "tasa_sin_respuesta": number(percent(sums["sin_respuesta"], observed)),
         },
@@ -81,14 +84,27 @@ def clinical_metrics(pairs, mmse):
             "reduccion_promedio": number(cmai_reduction), "estado": status("k2", cmai_reduction),
             "pacientes_con_par": cmai_pairs, "respondedores": responders,
             "tasa_respondedores": number(percent(responders, cmai_pairs)),
+            "promedio_basal": number(cmai.get("promedio_basal")),
+            "promedio_seguimiento": number(cmai.get("promedio_seguimiento")),
+            "suma_basal": number(cmai.get("suma_basal")),
+            "suma_seguimiento": number(cmai.get("suma_seguimiento")),
+            "suma_reduccion": number(cmai.get("suma_reduccion")),
         },
         "k3": {
             "reduccion_promedio": number(csdd_reduction), "estado": status("k3", csdd_reduction),
             "pacientes_con_par": csdd_pairs, "basales_sobre_corte": above_cut, "cruces_corte": crossings,
             "tasa_cruce_corte": number(percent(crossings, above_cut)),
+            "promedio_basal": number(csdd.get("promedio_basal")),
+            "promedio_seguimiento": number(csdd.get("promedio_seguimiento")),
+            "suma_basal": number(csdd.get("suma_basal")),
+            "suma_seguimiento": number(csdd.get("suma_seguimiento")),
+            "suma_reduccion": number(csdd.get("suma_reduccion")),
         },
         "k5": {
             **mmse, "promedio": number(mmse["promedio"]), "variacion": number(mmse["variacion"]),
+            "suma_puntaje": number(mmse.get("suma_puntaje")),
+            "suma_variacion": number(mmse.get("suma_variacion")),
+            "promedio_inicial": number(mmse.get("promedio_inicial")),
             "estado": status("k5", mmse["promedio"]),
         },
     }
@@ -97,7 +113,12 @@ def clinical_metrics(pairs, mmse):
 def read_adherence(conn, scenario, population, start, end):
     record = fetch_one(conn, queries.ADHERENCE, (scenario, population == "incluidos", monday(start), monday(end)))
     rate = percent(record["cumplen"], record["paciente_semanas"])
-    return {**record, "tasa_adherencia": number(rate), "estado": status("k4", rate)}
+    return {
+        **record,
+        "no_cumplen": record["paciente_semanas"] - record["cumplen"],
+        "tasa_adherencia": number(rate),
+        "estado": status("k4", rate),
+    }
 
 
 def read_dashboard(scenario, start, end, population, reports, owner):
@@ -116,7 +137,14 @@ def read_dashboard(scenario, start, end, population, reports, owner):
             if "RP04" in reports:
                 row = fetch_one(conn, queries.AGITATION, (*params, owner, owner))
                 reduction = row.pop("reduccion")
-                result["k7"] = {**row, "reduccion_promedio": number(reduction), "estado": status("k7", reduction)}
+                result["k7"] = {
+                    **row,
+                    "tasa_inicial": number(row.get("tasa_inicial")),
+                    "tasa_reciente": number(row.get("tasa_reciente")),
+                    "suma_reduccion": number(row.get("suma_reduccion")),
+                    "reduccion_promedio": number(reduction),
+                    "estado": status("k7", reduction),
+                }
     except DB_ERRORS as exc:
         state = sqlstate(exc)
         logger.warning("No se pudieron consultar los indicadores (SQLSTATE %s)", state)

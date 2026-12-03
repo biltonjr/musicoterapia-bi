@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { usePageAIContext } from './AppContext'
 import { useSession } from './Auth'
 import { displayDateTime, populationLabels, scenarioLabels, useOperationQuery } from './operations'
 import type { Population, Scenario } from './operations'
@@ -43,6 +44,25 @@ export default function FR04Page() {
     ? '/api/fr04/ficha?' + new URLSearchParams({ ...filters, codigo_paciente: selected }) : null)
   const stats = summary.data
   const ficha = patient.data
+
+  const aiContext = useMemo(() => {
+    if (!stats && !ficha) return null
+    return {
+      pageTitle: `Control semanal FR04 · Semana ${filters.semana_inicio}`,
+      summary: `${scenarioLabels[filters.escenario]} · ${populationLabels[filters.poblacion]} · Semana del ${filters.semana_inicio}${ficha ? ` · Paciente ${ficha.paciente.codigo_paciente}` : ''}`,
+      fullData: { filtros: filters, resumen_semanal: stats, ficha_paciente: ficha },
+      items: [
+        ...(stats ? [{ id: 'resumen', label: 'Resumen semanal K4', data: stats }] : []),
+        ...(ficha ? [{ id: 'ficha', label: `Ficha semanal de ${ficha.paciente.codigo_paciente}`, data: ficha }] : []),
+      ],
+      suggestedPrompts: [
+        'Interpreta el cumplimiento de dosis semanal (K4) para esta semana ISO',
+        '¿Qué explica la clasificación de adherencia del paciente seleccionado?',
+      ],
+    }
+  }, [filters, stats, ficha])
+
+  usePageAIContext(aiContext)
 
   function changeFilters(next: typeof filters) {
     setFilters(next)

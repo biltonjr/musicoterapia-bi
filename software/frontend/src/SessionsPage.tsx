@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import { usePageAIContext } from './AppContext'
 import { useSession } from './Auth'
 import { displayDateTime, formValue, localToday, readOperation, scenarioLabels, useOperationQuery } from './operations'
 import type { Scenario } from './operations'
@@ -252,6 +253,28 @@ export default function SessionsPage() {
   const params = new URLSearchParams({ escenario: scenario, buscar: search.trim(), pagina: String(page) })
   const list = useOperationQuery<{ sesiones: SessionRow[]; hay_mas: boolean }>(`/api/sesiones?${params}`)
   const detail = useOperationQuery<SessionDetail>(selected === null || creating ? null : `/api/sesiones/${selected}?escenario=${scenario}`)
+
+  const aiContext = useMemo(() => {
+    if (!detail.data && !list.data?.sesiones.length) return null
+    return {
+      pageTitle: detail.data ? `Sesión ${detail.data.sesion.codigo_sesion} (FR02/FR03)` : 'Diario de sesiones (FR02/FR03)',
+      summary: detail.data
+        ? `Sesión ${detail.data.sesion.codigo_sesion} · ${detail.data.participantes.length} participante(s)`
+        : `${scenarioLabels[scenario]} · Página ${page} de sesiones`,
+      fullData: detail.data ?? { escenario: scenario, sesiones_visibles: list.data?.sesiones ?? [] },
+      items: detail.data
+        ? [
+            { id: 'sesion', label: `Cabecera ${detail.data.sesion.codigo_sesion}`, data: detail.data.sesion },
+            { id: 'participantes', label: `Participantes (${detail.data.participantes.length})`, data: detail.data.participantes },
+          ]
+        : [{ id: 'listado', label: 'Listado visible de sesiones', data: list.data?.sesiones ?? [] }],
+      suggestedPrompts: [
+        'Resume el desarrollo de la sesión, respuestas observadas y pistas reproducidas',
+      ],
+    }
+  }, [detail.data, list.data, scenario, page])
+
+  usePageAIContext(aiContext)
 
   async function save(body: object) {
     setSaving(true)

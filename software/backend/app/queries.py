@@ -36,6 +36,11 @@ WITH seguimientos AS (
       AND t.idTiempo BETWEEN ? AND ? AND h.Instrumento IN('CMAI','CSDD') AND h.Momento='SEGUIMIENTO'
 )
 SELECT s.Instrumento AS instrumento, COUNT_BIG(*) AS pares, AVG(b.Puntaje-s.Puntaje) AS reduccion,
+       AVG(CAST(b.Puntaje AS decimal(19,6))) AS promedio_basal,
+       AVG(CAST(s.Puntaje AS decimal(19,6))) AS promedio_seguimiento,
+       SUM(CAST(b.Puntaje AS decimal(19,6))) AS suma_basal,
+       SUM(CAST(s.Puntaje AS decimal(19,6))) AS suma_seguimiento,
+       SUM(CAST(b.Puntaje-s.Puntaje AS decimal(19,6))) AS suma_reduccion,
        SUM(CASE WHEN b.Puntaje-s.Puntaje>=6 THEN 1 ELSE 0 END) AS respondedores,
        SUM(CASE WHEN b.Puntaje>10 THEN 1 ELSE 0 END) AS basales_sobre_corte,
        SUM(CASE WHEN b.Puntaje>10 AND s.Puntaje<=10 THEN 1 ELSE 0 END) AS cruces_corte
@@ -75,7 +80,10 @@ WITH puntajes AS (
       AND t.idTiempo BETWEEN ? AND ? AND h.Instrumento='MMSE'
 )
 SELECT COUNT_BIG(*) AS pacientes, AVG(Puntaje) AS promedio,
+       SUM(CAST(Puntaje AS decimal(19,6))) AS suma_puntaje,
        AVG(CASE WHEN idTiempo>fecha_primera THEN Puntaje-primero END) AS variacion,
+       SUM(CASE WHEN idTiempo>fecha_primera THEN CAST(Puntaje-primero AS decimal(19,6)) END) AS suma_variacion,
+       AVG(CASE WHEN idTiempo>fecha_primera THEN CAST(primero AS decimal(19,6)) END) AS promedio_inicial,
        COUNT_BIG(CASE WHEN idTiempo>fecha_primera THEN 1 END) AS pacientes_con_variacion
 FROM puntajes
 WHERE orden=1
@@ -86,6 +94,7 @@ AGITATION = """
 WITH trimestres AS (
     SELECT h.KeyPaciente,DATETRUNC(quarter,t.idTiempo) trimestre,
            CAST(SUM(h.Episodios) AS decimal(19,9))/SUM(h.TurnosValidos) tasa,
+           SUM(h.Episodios) episodios,
            SUM(h.TurnosValidos) turnos
     FROM dbo.HechoTurnoDiario h
     JOIN dbo.DimPaciente p ON p.KeyPaciente=h.KeyPaciente
@@ -102,14 +111,23 @@ WITH trimestres AS (
     SELECT KeyPaciente,
            MAX(CASE WHEN trimestre=primero THEN tasa END) inicial,
            MAX(CASE WHEN trimestre=ultimo THEN tasa END) reciente,
+           MAX(CASE WHEN trimestre=primero THEN episodios END) ep_inicial,
+           MAX(CASE WHEN trimestre=primero THEN turnos END) tur_inicial,
+           MAX(CASE WHEN trimestre=ultimo THEN episodios END) ep_reciente,
+           MAX(CASE WHEN trimestre=ultimo THEN turnos END) tur_reciente,
            SUM(turnos) turnos
     FROM extremos
     WHERE primero<>ultimo AND trimestre IN (primero,ultimo)
     GROUP BY KeyPaciente
 )
 SELECT COUNT_BIG(*) AS pacientes_comparables, AVG(inicial) AS tasa_inicial,
-       AVG(reciente) AS tasa_reciente, AVG(inicial-reciente) AS reduccion,
-       COALESCE(SUM(turnos),0) AS turnos_comparados
+       AVG(reciente) AS tasa_reciente, SUM(inicial-reciente) AS suma_reduccion,
+       AVG(inicial-reciente) AS reduccion,
+       COALESCE(SUM(turnos),0) AS turnos_comparados,
+       COALESCE(SUM(ep_inicial),0) AS episodios_inicial,
+       COALESCE(SUM(tur_inicial),0) AS turnos_inicial,
+       COALESCE(SUM(ep_reciente),0) AS episodios_reciente,
+       COALESCE(SUM(tur_reciente),0) AS turnos_reciente
 FROM tasas
 OPTION (MAXDOP 1, MAX_GRANT_PERCENT=1)
 """

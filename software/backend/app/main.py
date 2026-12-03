@@ -19,7 +19,9 @@ from .dashboard_cache import dashboard_cache
 from .db import (
     DB_ERRORS, PROTECTED_DATABASES, READ_ONLY, USE_AZURE, ReadOnlyDatabaseError, connection, datamart_connection, fetch_all, fetch_one,
 )
+from .formularios import router as forms_router
 from .fr04 import router as fr04_router
+from .ia import router as ai_router
 from .indicadores import Population, SCENARIOS, read_dashboard
 from .pacientes import router as patients_router
 from .patient_directory import patient_directory
@@ -46,7 +48,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth_router)
+app.include_router(forms_router)
 app.include_router(fr04_router)
+app.include_router(ai_router)
 app.include_router(patients_router)
 app.include_router(sessions_router)
 
@@ -55,7 +59,7 @@ app.include_router(sessions_router)
 async def prevent_api_caching(request: Request, call_next):
     path = request.url.path
     if (READ_ONLY and path.startswith("/api/") and request.method in {"POST", "PUT", "PATCH", "DELETE"}
-        and path not in {"/api/auth/login", "/api/auth/logout"}):
+        and path not in {"/api/auth/login", "/api/auth/logout", "/api/ia/analizar"}):
         response = JSONResponse(status_code=403, content={"detail": "La base está conectada en modo de solo lectura"})
     else:
         response = await call_next(request)

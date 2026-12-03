@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { usePageAIContext } from './AppContext'
 import { useSession } from './Auth'
 import { formBoolean, formValue, localToday, readOperation, scenarioLabels, useOperationQuery } from './operations'
 import type { Scenario } from './operations'
@@ -152,6 +153,30 @@ export default function PatientsPage() {
   const medications = detail.data?.medicamentos ?? []
   const preferences = detail.data?.preferencias
   const pageData = list.data
+
+  const aiContext = useMemo(() => {
+    if (!patient && !pageData) return null
+    return {
+      pageTitle: patient ? `Paciente ${patient.codigo_paciente} (FR01)` : 'Directorio de pacientes (FR01)',
+      summary: patient
+        ? `Ficha FR01 del paciente ${patient.codigo_paciente} (${scenarioLabels[patient.escenario]})`
+        : `${scenarioLabels[scenario]} · ${pageData?.total ?? 0} pacientes en el directorio`,
+      fullData: {
+        escenario: scenario,
+        total_pacientes: pageData?.total ?? 0,
+        paciente_seleccionado: detail.data ?? null,
+      },
+      items: [
+        ...(patient ? [{ id: 'paciente', label: `Datos del programa · ${patient.codigo_paciente}`, data: patient }] : []),
+        ...(clinical ? [{ id: 'clinico', label: 'Perfil clínico (última visita)', data: { ...clinical, medicamentos: medications } }] : []),
+      ],
+      suggestedPrompts: [
+        'Resume el perfil clínico y medicación visible de este paciente',
+      ],
+    }
+  }, [patient, clinical, medications, pageData, scenario, detail.data])
+
+  usePageAIContext(aiContext)
   const resultStart = pageData?.pacientes.length ? (pageData.pagina - 1) * pageData.tamano_pagina + 1 : 0
   const resultEnd = resultStart ? resultStart - 1 + (pageData?.pacientes.length ?? 0) : 0
 
