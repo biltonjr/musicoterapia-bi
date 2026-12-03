@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, Brain, Database, ExternalLink, FileText, Lock, Quote } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Activity, BookOpen, Brain, CalendarDays, ClipboardList, Database, ExternalLink, FileText, Lock, Music2, Quote, X } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useAppContext, usePageAIContext } from './AppContext'
-import { ALZHEIMER_LEVELS, FORM_METADATA, FORM_ORDER, getAlzheimerLevelInfo } from './metadata'
+import { ALZHEIMER_LEVELS, FORM_METADATA, getAlzheimerLevelInfo } from './metadata'
 import type { AlzheimerLevel, FormCode } from './metadata'
 import { displayDateTime, scenarioLabels, useOperationQuery } from './operations'
 import type { Scenario } from './operations'
@@ -86,6 +87,16 @@ type FormDetailResponse = {
   registros: Record<string, any>[]
 }
 
+type FormGroup = 'visitas' | 'sesiones' | 'evaluaciones' | 'agitacion'
+
+const FORM_GROUP_ORDER: FormGroup[] = ['visitas', 'sesiones', 'evaluaciones', 'agitacion']
+const FORM_GROUPS: Record<FormGroup, { label: string; codes: FormCode[]; Icon: LucideIcon }> = {
+  visitas: { label: 'Visitas', codes: ['FR01'], Icon: CalendarDays },
+  sesiones: { label: 'Sesiones', codes: ['FR02', 'FR03', 'FR04'], Icon: Music2 },
+  evaluaciones: { label: 'Evaluaciones', codes: ['FR05', 'FR06', 'FR07'], Icon: ClipboardList },
+  agitacion: { label: 'Agitación', codes: ['FR08'], Icon: Activity },
+}
+
 const integer = new Intl.NumberFormat('es-PE')
 const decimal = new Intl.NumberFormat('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -143,8 +154,13 @@ function DemoFormProvenance({ code }: { code: FormCode }) {
 }
 
 function RenderFR01({ data }: { data: FormDetailResponse }) {
+  const [activeVisitIndex, setActiveVisitIndex] = useState(0)
   const p = data.paciente
   const gen = data.perfil_genetico
+  const visit = data.registros[activeVisitIndex]
+
+  useEffect(() => setActiveVisitIndex(0), [data.paciente.id_paciente, data.pagina])
+
   return <div className="operation-stack">
     <div className="form-record-card">
       <div className="form-record-head">
@@ -165,8 +181,22 @@ function RenderFR01({ data }: { data: FormDetailResponse }) {
 
     {data.registros.length === 0 ? (
       <p className="operation-help">Este paciente no registra visitas clínicas en el OLTP.</p>
-    ) : data.registros.map(visit => (
-      <article className="form-record-card" key={visit.id_visita_clinica}>
+    ) : <>
+      <div className="visit-tabs" role="tablist" aria-label="Visitas clínicas del paciente">
+        {data.registros.map((visit, index) => (
+          <button key={visit.id_visita_clinica} type="button" role="tab"
+            id={`visit-tab-${visit.id_visita_clinica}`}
+            aria-controls={`visit-panel-${visit.id_visita_clinica}`}
+            aria-selected={activeVisitIndex === index}
+            className={'visit-tab' + (activeVisitIndex === index ? ' active' : '')}
+            onClick={() => setActiveVisitIndex(index)}>
+            <span>Visita #{visit.numero_visita}</span><small>{visit.fecha_visita}</small>
+          </button>
+        ))}
+      </div>
+      {visit && <article className="form-record-card visit-panel" role="tabpanel" tabIndex={0}
+        id={`visit-panel-${visit.id_visita_clinica}`}
+        aria-labelledby={`visit-tab-${visit.id_visita_clinica}`} key={visit.id_visita_clinica}>
         <div className="form-record-head">
           <strong>Visita #{visit.numero_visita} · {visit.fecha_visita}</strong>
           <span className="tag-pill">{visit.nombre_centro_atencion ?? visit.codigo_centro_atencion ?? 'Centro no registrado'}</span>
@@ -218,8 +248,8 @@ function RenderFR01({ data }: { data: FormDetailResponse }) {
             </div>
           </div>
         )}
-      </article>
-    ))}
+      </article>}
+    </>}
   </div>
 }
 
@@ -526,8 +556,11 @@ export default function PatientFormsPage() {
   const [appliedSearch, setAppliedSearch] = useState('')
   const [patientPage, setPatientPage] = useState(1)
   const [selectedPatient, setSelectedPatient] = useState<number | null>(null)
+  const [activeGroup, setActiveGroup] = useState<FormGroup>('visitas')
   const [activeForm, setActiveForm] = useState<FormCode>('FR01')
   const [formPage, setFormPage] = useState(1)
+  const formsDialog = useRef<HTMLDialogElement>(null)
+  const formsTrigger = useRef<HTMLButtonElement | null>(null)
 
   const searching = search.trim() !== appliedSearch
   useEffect(() => {
@@ -549,9 +582,37 @@ export default function PatientFormsPage() {
   const summary = useOperationQuery<SummaryResponse>(
     selectedPatient === null ? null : `/api/formularios/pacientes/${selectedPatient}/resumen`,
   )
+  useEffect(() => {
+    const dialog = formsDialog.current
+    if (!dialog) return
+    if (selectedPatient !== null && !dialog.open) {
+      dialog.showModal()
+      dialog.querySelector<HTMLButtonElement>('.forms-dialog-close')?.focus()
+    } else if (selectedPatient === null && dialog.open) {
+      dialog.close()
+    }
+  }, [selectedPatient])
+
+  useEffect(() => {
+    if (!summary.data || summary.data.paciente.id_paciente !== selectedPatient) return
+    const codes = FORM_GROUPS[activeGroup].codes
+    const currentItem = summary.data.formularios.find(item => item.codigo === activeForm)
+    if (!codes.includes(activeForm) || !currentItem || currentItem.restringido) {
+      const firstAvailable = codes.find(code => {
+        const item = summary.data!.formularios.find(form => form.codigo === code)
+        return item && !item.restringido
+      })
+      setActiveForm(firstAvailable ?? codes[0])
+      setFormPage(1)
+    }
+  }, [summary.data, selectedPatient, activeGroup, activeForm])
+
   const formParams = new URLSearchParams({ pagina: String(formPage), tamano_pagina: '25' })
   const activeSummaryItem = summary.data?.formularios.find(f => f.codigo === activeForm)
-  const canLoadForm = selectedPatient !== null && !activeSummaryItem?.restringido
+  const canLoadForm = selectedPatient !== null
+    && summary.data?.paciente.id_paciente === selectedPatient
+    && Boolean(activeSummaryItem)
+    && !activeSummaryItem?.restringido
   const detail = useOperationQuery<FormDetailResponse>(
     canLoadForm ? `/api/formularios/pacientes/${selectedPatient}/${activeForm}?${formParams}` : null,
   )
@@ -608,8 +669,6 @@ export default function PatientFormsPage() {
   const pageData = patientList.data
   const resultStart = pageData?.pacientes.length ? (pageData.pagina - 1) * pageData.tamano_pagina + 1 : 0
   const resultEnd = resultStart ? resultStart - 1 + (pageData?.pacientes.length ?? 0) : 0
-  const currentMeta = FORM_METADATA[activeForm]
-
   return <div className="operation-page">
     <div className="operation-heading">
       <div>
@@ -663,13 +722,24 @@ export default function PatientFormsPage() {
             {!patientList.loading && !searching && patientList.error && <tr><td className="form-patient-table-state" colSpan={2}>No se pudo cargar el directorio.</td></tr>}
             {!patientList.loading && !searching && !patientList.error && pageData?.total === 0 && <tr><td className="form-patient-table-state" colSpan={2}>No hay pacientes que coincidan con estos filtros.</td></tr>}
             {!patientList.loading && !searching && !patientList.error && pageData?.pacientes.map(row => (
-              <tr key={row.id_paciente} className={selectedPatient === row.id_paciente ? 'selected' : undefined}>
+              <tr key={row.id_paciente}>
                 <th scope="row"><strong className="form-patient-code">{row.codigo_paciente}</strong></th>
-                <td><button type="button" className="form-open-action" aria-pressed={selectedPatient === row.id_paciente}
-                  aria-label={`Abrir formularios de ${row.codigo_paciente}`}
-                  onClick={() => { setSelectedPatient(row.id_paciente); setActiveForm('FR01'); setFormPage(1) }}>
-                  <FileText size={15} aria-hidden="true" /> Abrir formularios
-                </button></td>
+                <td><div className="forms-group-actions" role="group" aria-label={`Formularios de ${row.codigo_paciente}`}>
+                  {FORM_GROUP_ORDER.map(group => {
+                    const { label, Icon } = FORM_GROUPS[group]
+                    return <button key={group} type="button" className="form-group-action" aria-haspopup="dialog"
+                      aria-label={`Abrir ${label.toLowerCase()} de ${row.codigo_paciente}`} title={label}
+                      onClick={event => {
+                        formsTrigger.current = event.currentTarget
+                        setActiveGroup(group)
+                        setActiveForm(FORM_GROUPS[group].codes[0])
+                        setFormPage(1)
+                        setSelectedPatient(row.id_paciente)
+                      }}>
+                      <Icon size={15} aria-hidden="true" /><span>{label}</span>
+                    </button>
+                  })}
+                </div></td>
               </tr>
             ))}
           </tbody>
@@ -693,72 +763,71 @@ export default function PatientFormsPage() {
       </nav>
     </section>
 
-      {selectedPatient === null && <p className="operation-help forms-selection-empty">Selecciona un paciente para consultar sus formularios del OLTP.</p>}
-      <div className="operation-stack">
-        {summary.loading && <section className="panel"><p className="operation-help" role="status">Cargando formularios del paciente…</p></section>}
-        {summary.error && <section className="panel"><p className="operation-error" role="alert">{summary.error} <button className="operation-text" onClick={summary.refresh}>Reintentar</button></p></section>}
+    <dialog ref={formsDialog} className="forms-review-dialog" aria-labelledby="forms-dialog-heading"
+      onClose={() => {
+        setSelectedPatient(null)
+        formsTrigger.current?.focus()
+      }}
+      onClick={event => { if (event.target === formsDialog.current) formsDialog.current?.close() }}>
+      <header className="forms-dialog-header">
+        <div>
+          <span className="forms-dialog-eyebrow">{FORM_GROUPS[activeGroup].label} · Formularios del paciente</span>
+          <h2 id="forms-dialog-heading">{summary.data?.paciente.codigo_paciente ?? 'Detalle de formularios'}</h2>
+          {summary.data && <p>{scenarioLabels[summary.data.paciente.escenario]} · Ingreso al programa {summary.data.paciente.fecha_ingreso_programa}</p>}
+        </div>
+        <button type="button" className="forms-dialog-close" aria-label="Cerrar formularios"
+          onClick={() => formsDialog.current?.close()}><X size={18} /></button>
+      </header>
+
+      <div className="forms-dialog-body">
+        {summary.loading && <p className="operation-help" role="status">Cargando formularios del paciente…</p>}
+        {summary.error && <p className="operation-error" role="alert">{summary.error} <button className="operation-text" onClick={summary.refresh}>Reintentar</button></p>}
 
         {summary.data && <>
-          <section className="panel operation-stack">
-            <div className="operation-subheading">
-              <div>
-                <h2 style={{ margin: 0 }}>{summary.data.paciente.codigo_paciente}</h2>
-                <p className="intro">Ingreso: {summary.data.paciente.fecha_ingreso_programa} · {scenarioLabels[summary.data.paciente.escenario]}</p>
-              </div>
-              <span className="form-oltp-pill"><Database size={13} /> Fuente: OLTP (Solo lectura)</span>
-            </div>
+          <div className="forms-dialog-meta">
+            <span className="form-oltp-pill"><Database size={13} /> OLTP · Solo lectura</span>
+            {detail.data && <span className="tag-pill">Total en OLTP: {integer.format(detail.data.total)} registro(s)</span>}
+          </div>
 
-            {summary.data.perfil_alzheimer && <AlzheimerProfileCard profile={summary.data.perfil_alzheimer} />}
+          {FORM_GROUPS[activeGroup].codes.length > 1 && <div className="forms-modal-tabs" role="tablist" aria-label={`Formularios de ${FORM_GROUPS[activeGroup].label.toLowerCase()}`}>
+            {FORM_GROUPS[activeGroup].codes.map(code => {
+              const item = summary.data!.formularios.find(form => form.codigo === code)
+              const meta = FORM_METADATA[code]
+              const isRestricted = item?.restringido ?? false
+              return <button key={code} type="button" role="tab" aria-selected={activeForm === code}
+                disabled={!item || isRestricted}
+                className={'form-tab-btn' + (activeForm === code ? ' active' : '')}
+                onClick={() => { setActiveForm(code); setFormPage(1) }}
+                title={isRestricted ? 'Tu rol no tiene acceso a evaluaciones clínicas individuales' : `${meta.code} · ${meta.name}`}>
+                <span className="form-tab-top"><span className="form-code-badge">{meta.code}</span>
+                  <span className="form-count-pill">{isRestricted ? <><Lock size={10} /> Restringido</> : item ? `${integer.format(item.registros)} reg.` : 'No disponible'}</span>
+                </span>
+                <span className="form-tab-name">{meta.shortName}</span>
+              </button>
+            })}
+          </div>}
 
-            <div className="forms-tabs" role="tablist" aria-label="Formularios del paciente">
-              {FORM_ORDER.map(code => {
-                const item = summary.data!.formularios.find(f => f.codigo === code)
-                const meta = FORM_METADATA[code]
-                const isRestricted = item?.restringido ?? false
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeForm === code}
-                    disabled={isRestricted}
-                    className={'form-tab-btn' + (activeForm === code ? ' active' : '')}
-                    onClick={() => { setActiveForm(code); setFormPage(1) }}
-                    title={isRestricted ? 'Tu rol no tiene acceso a evaluaciones clínicas individuales' : `${meta.code} · ${meta.name}`}
-                  >
-                    <div className="form-tab-top">
-                      <span className="form-code-badge">{meta.code}</span>
-                      <span className="form-count-pill">
-                        {isRestricted ? <><Lock size={10} /> Restringido</> : `${integer.format(item?.registros ?? 0)} reg.`}
-                      </span>
-                    </div>
-                    <span className="form-tab-name">{meta.name}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
+          {activeGroup === 'visitas' && summary.data.perfil_alzheimer && <AlzheimerProfileCard profile={summary.data.perfil_alzheimer} />}
 
-          <section className="panel operation-stack">
+          <section className="forms-detail-panel">
             <div className="form-header-banner">
               <div>
                 <div className="form-header-title">
-                  <span className="form-code-badge" style={{ fontSize: 12, padding: '4px 9px' }}>{currentMeta.code}</span>
-                  <h2><FileText size={17} style={{ verticalAlign: '-3px', marginRight: 6 }} />{currentMeta.name}</h2>
+                  <span className="form-code-badge" style={{ fontSize: 12, padding: '4px 9px' }}>{FORM_METADATA[activeForm].code}</span>
+                  <h2><FileText size={17} style={{ verticalAlign: '-3px', marginRight: 6 }} />{FORM_METADATA[activeForm].name}</h2>
                 </div>
                 <p className="intro" style={{ marginTop: 4 }}>
-                  Paciente: <strong>{summary.data.paciente.codigo_paciente}</strong> · Origen: {detail.data?.origen ?? currentMeta.oltpSource}
+                  Origen: {detail.data?.origen ?? FORM_METADATA[activeForm].oltpSource}
                 </p>
               </div>
-              {detail.data && (
-                <span className="tag-pill">Total en OLTP: {integer.format(detail.data.total)} registro(s)</span>
-              )}
             </div>
 
             {demoMode && <DemoFormProvenance code={activeForm} />}
 
             {activeSummaryItem?.restringido ? (
               <p className="operation-help">Tu rol actual no tiene acceso a evaluaciones clínicas individuales ({activeForm}).</p>
+            ) : !activeSummaryItem ? (
+              <p className="operation-help">Este formulario no está disponible para el paciente.</p>
             ) : detail.loading ? (
               <p className="operation-help" role="status">Consultando {activeForm} desde el OLTP…</p>
             ) : detail.error ? (
@@ -775,13 +844,11 @@ export default function PatientFormsPage() {
                 {activeForm === 'FR08' && <RenderFR08 data={detail.data} />}
 
                 {detail.data.total_paginas > 1 && (
-                  <div className="operation-actions" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                    <span className="operation-help">
-                      Página {integer.format(detail.data.pagina)} de {integer.format(detail.data.total_paginas)}
-                    </span>
+                  <div className="operation-actions forms-detail-pagination">
+                    <span className="operation-help">Página {integer.format(detail.data.pagina)} de {integer.format(detail.data.total_paginas)}</span>
                     <div className="operation-actions">
-                      <button type="button" className="operation-secondary" disabled={formPage <= 1} onClick={() => setFormPage(v => v - 1)}>Anterior</button>
-                      <button type="button" className="operation-secondary" disabled={!detail.data.hay_mas} onClick={() => setFormPage(v => v + 1)}>Siguiente</button>
+                      <button type="button" className="operation-secondary" disabled={formPage <= 1} onClick={() => setFormPage(value => value - 1)}>Anterior</button>
+                      <button type="button" className="operation-secondary" disabled={!detail.data.hay_mas} onClick={() => setFormPage(value => value + 1)}>Siguiente</button>
                     </div>
                   </div>
                 )}
@@ -790,5 +857,6 @@ export default function PatientFormsPage() {
           </section>
         </>}
       </div>
+    </dialog>
   </div>
 }
