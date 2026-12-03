@@ -5,5 +5,12 @@
 # Archivos temporales de bloqueo de Office
 ~$*
 
-# Dependencias del generador de DOCX
+# Entornos, secretos locales y artefactos de compilación (Node y Python)
 node_modules/
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+software/frontend/dist/
