@@ -242,14 +242,18 @@ export default function PatientsPage() {
         <div className="operation-result-list patient-results" ref={results}>
           {list.data?.pacientes.map(row => {
             const lvl = getAlzheimerLevelInfo(row.nivel_alzheimer_codigo)
-            return <button type="button" key={row.id_paciente} className="operation-result"
+            return <button type="button" key={row.id_paciente} className="operation-result patient-result-item"
               aria-pressed={selected === row.id_paciente && !creating} disabled={saving || searching}
               onClick={() => { setSelected(row.id_paciente); setCreating(false); setError(''); setNotice('') }}>
-              <strong>{row.codigo_paciente}</strong>
-              <small style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
-                <span>{row.fecha_ingreso_programa}</span>
-                {row.nivel_alzheimer_codigo && <span className={'alzheimer-pill ' + lvl.tone}>{lvl.shortLabel}</span>}
-              </small>
+              <div className="patient-result-top">
+                <strong>{row.codigo_paciente}</strong>
+                <small>{row.fecha_ingreso_programa}</small>
+              </div>
+              {row.nivel_alzheimer_codigo && (
+                <div className="patient-result-meta">
+                  <span className={'alzheimer-pill ' + lvl.tone}>{lvl.shortLabel}</span>
+                </div>
+              )}
             </button>
           })}
         </div>

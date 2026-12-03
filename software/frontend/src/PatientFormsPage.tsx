@@ -682,15 +682,17 @@ export default function PatientFormsPage() {
               <button
                 type="button"
                 key={row.id_paciente}
-                className="operation-result"
+                className="operation-result patient-result-item"
                 aria-pressed={selectedPatient === row.id_paciente}
                 onClick={() => { setSelectedPatient(row.id_paciente); setFormPage(1) }}
               >
-                <strong>{row.codigo_paciente}</strong>
-                <small style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
-                  <span>{row.fecha_ingreso_programa}</span>
+                <div className="patient-result-top">
+                  <strong>{row.codigo_paciente}</strong>
+                  <small>{row.fecha_ingreso_programa}</small>
+                </div>
+                <div className="patient-result-meta">
                   <span className={'alzheimer-pill ' + lvl.tone}>{lvl.shortLabel}</span>
-                </small>
+                </div>
               </button>
             )
           })}

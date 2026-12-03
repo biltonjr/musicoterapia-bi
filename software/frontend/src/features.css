@@ -195,6 +195,41 @@
 .alzheimer-pill.none { background: #eef4f7; color: #365064; border-color: #d6e2e8; }
 .alzheimer-pill.neutral { background: #f2f5f7; color: #5b7080; border-color: #dfe6eb; }
 
+.operation-result.patient-result-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 9px 10px;
+}
+
+.patient-result-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.patient-result-top strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+.patient-result-top small {
+  color: #60798b;
+  white-space: nowrap;
+}
+
+.patient-result-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .alzheimer-profile-card {
   background: #f5fbfa;
   border: 1px solid #d1eae5;
