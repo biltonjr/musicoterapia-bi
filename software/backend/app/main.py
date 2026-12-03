@@ -15,14 +15,16 @@ from starlette.concurrency import run_in_threadpool
 
 from . import queries
 from .auth import UserProfile, require_dashboard, router as auth_router
-from .dashboard_cache import dashboard_cache
+from .dashboard_cache import DashboardCache, dashboard_cache
 from .db import (
     DB_ERRORS, PROTECTED_DATABASES, READ_ONLY, USE_AZURE, ReadOnlyDatabaseError, connection, datamart_connection, fetch_all, fetch_one,
 )
 from .formularios import router as forms_router
 from .fr04 import router as fr04_router
 from .ia import router as ai_router
-from .indicadores import Population, SCENARIOS, read_dashboard
+from .indicadores import (
+    AlzheimerLevel, Population, SCENARIOS, cdr_filter_params, read_alzheimer_breakdown, read_dashboard,
+)
 from .pacientes import router as patients_router
 from .patient_directory import patient_directory
 from .sesiones import router as sessions_router
@@ -30,6 +32,7 @@ from .sesiones import router as sessions_router
 
 DEFAULT_START = date(2022, 1, 1)
 DEFAULT_END = date(2024, 12, 31)
+breakdown_cache = DashboardCache()
 
 
 @asynccontextmanager
@@ -101,15 +104,37 @@ def health():
 
 
 @app.get("/api/escenarios")
-def scenarios(user: Annotated[UserProfile, Depends(require_dashboard)]):
+def scenarios(
+    user: Annotated[UserProfile, Depends(require_dashboard)],
+    nivel: AlzheimerLevel = Query(default="TODOS"),
+):
     if user.alcance_datos != "GLOBAL":
         return [{"escenario": name, "pacientes": None, "incluidos": None} for name in SCENARIOS]
     try:
         with datamart_connection() as conn:
-            return fetch_all(conn, queries.SCENARIOS)
+            if nivel == "TODOS":
+                return fetch_all(conn, queries.SCENARIOS)
+            return fetch_all(conn, queries.SCENARIOS_BY_LEVEL, cdr_filter_params(nivel))
     except DB_ERRORS as exc:
         print(exc)
         raise HTTPException(status_code=503, detail="No se pudo consultar el Datamart") from exc
+
+
+def _validate_range(desde: date, hasta: date):
+    if desde > hasta:
+        raise HTTPException(status_code=422, detail="La fecha inicial supera la fecha final")
+    if hasta == date.max:
+        raise HTTPException(status_code=422, detail="La fecha final debe ser anterior a 9999-12-31")
+    if (hasta - desde).days > 3660:
+        raise HTTPException(status_code=422, detail="El intervalo no puede superar diez años")
+
+
+def _authorized_reports(user: UserProfile):
+    permissions = user.permisos
+    return tuple(report for report, allowed in (
+        ("RP01", permissions.ver_respuesta), ("RP02", permissions.ver_evaluaciones),
+        ("RP03", permissions.ver_fr04), ("RP04", permissions.ver_agitacion),
+    ) if allowed)
 
 
 @app.get("/api/tablero")
@@ -118,26 +143,17 @@ def dashboard(
     user: Annotated[UserProfile, Depends(require_dashboard)],
     escenario: Literal["HIBRIDO", "SINTETICO_IA", "COMPARAR"] = Query(default="HIBRIDO"),
     poblacion: Population = Query(default="incluidos"),
+    nivel: AlzheimerLevel = Query(default="TODOS"),
     desde: date = Query(default=DEFAULT_START),
     hasta: date = Query(default=DEFAULT_END),
 ):
-    if desde > hasta:
-        raise HTTPException(status_code=422, detail="La fecha inicial supera la fecha final")
-    if hasta == date.max:
-        raise HTTPException(status_code=422, detail="La fecha final debe ser anterior a 9999-12-31")
-    if (hasta - desde).days > 3660:
-        raise HTTPException(status_code=422, detail="El intervalo no puede superar diez años")
-
-    permissions = user.permisos
-    reports = tuple(report for report, allowed in (
-        ("RP01", permissions.ver_respuesta), ("RP02", permissions.ver_evaluaciones),
-        ("RP03", permissions.ver_fr04), ("RP04", permissions.ver_agitacion),
-    ) if allowed)
+    _validate_range(desde, hasta)
+    reports = _authorized_reports(user)
     owner = 0 if user.alcance_datos == "GLOBAL" else user.id_usuario_sistema
 
     results = {}
     for scenario in SCENARIOS if escenario == "COMPARAR" else (escenario,):
-        key = (scenario, desde, hasta, poblacion, reports, owner)
+        key = (scenario, desde, hasta, poblacion, reports, owner, nivel)
         if READ_ONLY:
             snapshot = dashboard_cache.get_or_load(key, read_dashboard)
             if dashboard_cache.needs_refresh(snapshot):
@@ -145,6 +161,34 @@ def dashboard(
             results[scenario] = snapshot.response()
         else:
             results[scenario] = read_dashboard(*key)
+    if escenario == "COMPARAR":
+        return {"fuente": "Datamart", "escenarios": results}
+    return results[escenario]
+
+
+@app.get("/api/tablero/niveles-alzheimer")
+def dashboard_alzheimer_levels(
+    background_tasks: BackgroundTasks,
+    user: Annotated[UserProfile, Depends(require_dashboard)],
+    escenario: Literal["HIBRIDO", "SINTETICO_IA", "COMPARAR"] = Query(default="COMPARAR"),
+    poblacion: Population = Query(default="incluidos"),
+    desde: date = Query(default=DEFAULT_START),
+    hasta: date = Query(default=DEFAULT_END),
+):
+    _validate_range(desde, hasta)
+    reports = _authorized_reports(user)
+    owner = 0 if user.alcance_datos == "GLOBAL" else user.id_usuario_sistema
+
+    results = {}
+    for scenario in SCENARIOS if escenario == "COMPARAR" else (escenario,):
+        key = (scenario, desde, hasta, poblacion, reports, owner)
+        if READ_ONLY:
+            snapshot = breakdown_cache.get_or_load(key, read_alzheimer_breakdown)
+            if breakdown_cache.needs_refresh(snapshot):
+                background_tasks.add_task(breakdown_cache.refresh, key, read_alzheimer_breakdown)
+            results[scenario] = snapshot.response()
+        else:
+            results[scenario] = read_alzheimer_breakdown(*key)
     if escenario == "COMPARAR":
         return {"fuente": "Datamart", "escenarios": results}
     return results[escenario]

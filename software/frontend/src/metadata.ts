@@ -1,6 +1,71 @@
 export type KpiId = 'K1' | 'K2' | 'K3' | 'K4' | 'K5' | 'K6' | 'K7'
 export type FormCode = 'FR01' | 'FR02' | 'FR03' | 'FR04' | 'FR05' | 'FR06' | 'FR07' | 'FR08'
 export type SemaphoreStatus = 'verde' | 'ambar' | 'rojo' | 'sin_datos'
+export type AlzheimerLevel = 'TODOS' | '0.5' | '1.0' | '2.0' | '3.0' | '0.0' | 'SIN_CDR'
+
+export type AlzheimerLevelInfo = {
+  code: AlzheimerLevel
+  label: string
+  shortLabel: string
+  description: string
+  tone: 'neutral' | 'mild' | 'moderate' | 'severe' | 'none'
+}
+
+export const ALZHEIMER_LEVELS: AlzheimerLevelInfo[] = [
+  {
+    code: 'TODOS',
+    label: 'Todos los niveles de Alzheimer',
+    shortLabel: 'Todos',
+    description: 'Incluye todos los estadios CDR registrados en la población seleccionada.',
+    tone: 'neutral',
+  },
+  {
+    code: '0.5',
+    label: 'CDR 0,5 · Muy leve (DCL)',
+    shortLabel: 'CDR 0,5 · Muy leve',
+    description: 'Deterioro cognitivo leve o demencia cuestionable (incluido en población elegible).',
+    tone: 'mild',
+  },
+  {
+    code: '1.0',
+    label: 'CDR 1 · Demencia leve',
+    shortLabel: 'CDR 1 · Leve',
+    description: 'Demencia en estadio leve (incluido en población elegible).',
+    tone: 'mild',
+  },
+  {
+    code: '2.0',
+    label: 'CDR 2 · Demencia moderada',
+    shortLabel: 'CDR 2 · Moderada',
+    description: 'Demencia en estadio moderado (incluido en población elegible).',
+    tone: 'moderate',
+  },
+  {
+    code: '3.0',
+    label: 'CDR 3 · Demencia grave',
+    shortLabel: 'CDR 3 · Grave',
+    description: 'Demencia en estadio grave o severo (excluido del criterio inicial 0,5–2).',
+    tone: 'severe',
+  },
+  {
+    code: '0.0',
+    label: 'CDR 0 · Sin demencia',
+    shortLabel: 'CDR 0 · Sin demencia',
+    description: 'Sin deterioro clínico en CDR inicial (excluido del criterio 0,5–2).',
+    tone: 'none',
+  },
+  {
+    code: 'SIN_CDR',
+    label: 'Sin CDR registrado',
+    shortLabel: 'Sin CDR',
+    description: 'Pacientes sin puntaje CDR válido registrado en el OLTP.',
+    tone: 'neutral',
+  },
+]
+
+export function getAlzheimerLevelInfo(code: string | null | undefined): AlzheimerLevelInfo {
+  return ALZHEIMER_LEVELS.find(item => item.code === code) ?? ALZHEIMER_LEVELS[ALZHEIMER_LEVELS.length - 1]
+}
 
 export type AcademicReference = {
   apa: string
@@ -132,8 +197,8 @@ export const KPI_METADATA: Record<KpiId, KpiMetadata> = {
     unit: '%',
     higherIsBetter: true,
     step: 1,
-    formula: '(Positivas / (Positivas + Neutras + Negativas)) × 100',
-    formulaNote: 'Excluye participaciones sin valoración o marcadas como «No sabe».',
+    formula: '[ Participaciones con experiencia positiva ÷ Total de participaciones con experiencia valorada (positiva + neutra + negativa) ] × 100',
+    formulaNote: 'Mide el porcentaje de participaciones en sesiones de musicoterapia valoradas como positivas. Excluye registros sin valoración o marcados como «No sabe».',
     defaultThreshold: DEFAULT_THRESHOLDS.K1,
     defaultThresholdBasis: 'Umbral orientativo del proyecto (Sección 3.3 del informe maestro).',
     sourceForms: [{ code: 'FR03', label: 'FR03 · Diario de sesión' }],
@@ -145,8 +210,8 @@ export const KPI_METADATA: Record<KpiId, KpiMetadata> = {
     unit: 'pts',
     higherIsBetter: true,
     step: 0.5,
-    formula: '∑(CMAI_basal − CMAI_seguimiento) / Pacientes con par válido',
-    formulaNote: 'Equivale a Promedio CMAI basal − Promedio CMAI último seguimiento válido. Valores positivos indican menor agitación.',
+    formula: 'Suma de reducciones individuales de CMAI (puntaje basal − último seguimiento válido) ÷ Cantidad de pacientes con evaluación basal y de seguimiento',
+    formulaNote: 'Equivale a Promedio CMAI basal − Promedio CMAI del último seguimiento válido (rango 29–203). Un valor positivo indica menor agitación.',
     defaultThreshold: DEFAULT_THRESHOLDS.K2,
     defaultThresholdBasis: 'Meta Verde ≥ 6 pts tomada del cambio clínicamente relevante usado en el tamaño muestral de METRIcAL (Sección 3.3).',
     sourceForms: [{ code: 'FR05', label: 'FR05 · Resultado de agitación CMAI' }],
@@ -158,8 +223,8 @@ export const KPI_METADATA: Record<KpiId, KpiMetadata> = {
     unit: 'pts',
     higherIsBetter: true,
     step: 0.5,
-    formula: '∑(CSDD_basal − CSDD_seguimiento) / Pacientes con par válido',
-    formulaNote: 'Equivale a Promedio CSDD basal − Promedio CSDD último seguimiento válido. Valores positivos indican menor sintomatología depresiva.',
+    formula: 'Suma de reducciones individuales de CSDD (puntaje basal − último seguimiento válido) ÷ Cantidad de pacientes con evaluación basal y de seguimiento',
+    formulaNote: 'Equivale a Promedio CSDD basal − Promedio CSDD del último seguimiento válido (rango 0–38). Un valor positivo indica menos síntomas depresivos.',
     defaultThreshold: DEFAULT_THRESHOLDS.K3,
     defaultThresholdBasis: 'Umbral orientativo del proyecto complementado con el corte clínico CSDD ≤ 10 (Alexopoulos et al., 1988).',
     sourceForms: [{ code: 'FR06', label: 'FR06 · Resultado de síntomas depresivos CSDD' }],
@@ -171,8 +236,8 @@ export const KPI_METADATA: Record<KpiId, KpiMetadata> = {
     unit: '%',
     higherIsBetter: true,
     step: 1,
-    formula: '(Paciente-semanas que cumplen dosis / Total paciente-semanas en intervención) × 100',
-    formulaNote: 'Cumple dosis si registra ≥ 3 sesiones (completas o interrumpidas) y ≥ 1 800 segundos (30 min) acumulados en la semana ISO.',
+    formula: '[ Paciente-semanas que cumplieron la dosis (≥ 3 sesiones y ≥ 30 min) ÷ Total de paciente-semanas en intervención ] × 100',
+    formulaNote: 'Evalúa cada semana ISO entre la primera y última sesión del paciente; cumple si realiza ≥ 3 sesiones completas/interrumpidas y ≥ 1 800 segundos acumulados.',
     defaultThreshold: DEFAULT_THRESHOLDS.K4,
     defaultThresholdBasis: 'Umbral orientativo del proyecto (Sección 3.3) adaptado del protocolo de dosis semanal de HOMESIDE.',
     sourceForms: [
@@ -187,8 +252,8 @@ export const KPI_METADATA: Record<KpiId, KpiMetadata> = {
     unit: 'pts',
     higherIsBetter: true,
     step: 1,
-    formula: '∑(Último MMSE válido por paciente) / Pacientes con MMSE válido',
-    formulaNote: 'Mide el estado cognitivo más reciente (0–30 pts) y reporta la variación promedio respecto al primer MMSE del periodo.',
+    formula: 'Suma del último puntaje MMSE válido por paciente ÷ Cantidad de pacientes con al menos una evaluación MMSE válida',
+    formulaNote: 'Refleja el estado cognitivo más reciente (escala 0–30 pts) y reporta además la variación media frente al primer MMSE del periodo.',
     defaultThreshold: DEFAULT_THRESHOLDS.K5,
     defaultThresholdBasis: 'Cortes clínicos orientativos MMSE (Verde ≥ 24, Ámbar 18 a <24, Rojo < 18; Sección 3.3).',
     sourceForms: [{ code: 'FR07', label: 'FR07 · Resultado cognitivo MMSE' }],
@@ -200,8 +265,8 @@ export const KPI_METADATA: Record<KpiId, KpiMetadata> = {
     unit: 'min',
     higherIsBetter: false,
     step: 0.5,
-    formula: '∑(Minutos hasta primera respuesta) / Participaciones con latencia válida',
-    formulaNote: 'Menor tiempo es mejor. Se acompaña de la tasa sin respuesta: Sin respuesta / (Observadas + Sin respuesta) × 100.',
+    formula: 'Suma de minutos hasta la 1.ª respuesta positiva ÷ Cantidad de participaciones con respuesta positiva y latencia medida',
+    formulaNote: 'Menor tiempo es mejor. La tasa complementaria sin respuesta divide participaciones sin respuesta entre el total de observaciones válidas.',
     defaultThreshold: DEFAULT_THRESHOLDS.K6,
     defaultThresholdBasis: 'Indicador propio (Sección 3.2.6); techo Ámbar ≤ 5 min alineado al intervalo máximo de observación directa en METRIcAL.',
     sourceForms: [{ code: 'FR03', label: 'FR03 · Diario de sesión' }],
@@ -213,8 +278,8 @@ export const KPI_METADATA: Record<KpiId, KpiMetadata> = {
     unit: 'por turno',
     higherIsBetter: true,
     step: 0.1,
-    formula: '∑(Tasa_trimestre_inicial − Tasa_trimestre_reciente) / Pacientes comparables',
-    formulaNote: 'Donde Tasa = Episodios / Turnos válidos de cada trimestre por paciente (requiere al menos 2 trimestres observados).',
+    formula: 'Suma de reducciones de tasa por paciente (episodios/turno del trimestre inicial − trimestre reciente) ÷ Cantidad de pacientes con ≥ 2 trimestres observados',
+    formulaNote: 'Cada tasa trimestral divide los episodios registrados entre los turnos válidos observados de ese paciente. Un valor positivo indica menos episodios por turno.',
     defaultThreshold: DEFAULT_THRESHOLDS.K7,
     defaultThresholdBasis: 'Indicador propio (Sección 3.2.6) con antecedente de observación de episodios de agitación por franja en METRIcAL.',
     sourceForms: [{ code: 'FR08', label: 'FR08 · Registro de episodios de agitación por turno' }],

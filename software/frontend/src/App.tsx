@@ -105,7 +105,7 @@ export default function App() {
         {demoMode && (
           <div className="demo-banner" role="status">
             <strong><Presentation size={15} /> Modo demostración activo:</strong>
-            <span>Se muestran la configuración de semáforos, fichas origen, citas textuales, adaptaciones y referencias APA/DOI en Indicadores y Formularios de Pacientes.</span>
+            <span>Se muestran las fórmulas y valores desglosados de cada medida, configuración de semáforos, fichas origen, citas textuales, adaptaciones y referencias APA/DOI en Indicadores y Formularios de Pacientes.</span>
             <button type="button" className="operation-secondary" style={{ fontSize: 11, padding: '5px 10px' }} onClick={toggleDemoMode}>
               Desactivar
             </button>

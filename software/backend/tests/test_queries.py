@@ -77,20 +77,56 @@ class DimensionalDashboardTests(unittest.TestCase):
                 patch.object(indicadores, "fetch_all", return_value=[]) as fetch, \
                 patch.object(indicadores, "fetch_one") as other:
             dashboard = indicadores.read_dashboard("HIBRIDO", start, end, "incluidos", ("RP01",), 42)
-        fetch.assert_called_once_with(conn, queries.MONTHLY_RESPONSE, ("HIBRIDO", True, start, end, 42, 42))
+        fetch.assert_called_once_with(conn, queries.MONTHLY_RESPONSE, ("HIBRIDO", True, start, end, "ALL", "ALL", None, 42, 42))
         other.assert_not_called()
         self.assertEqual(dashboard["filtros"]["alcance"], "propios")
+        self.assertEqual(dashboard["filtros"]["nivel"], "TODOS")
         self.assertEqual(dashboard["k1"]["estado"], "sin_datos")
         self.assertIsNone(dashboard["k1"]["tasa_positiva"])
         self.assertNotIn("k2", dashboard)
+
+    def test_alzheimer_level_filter_passes_cdr_params(self):
+        start, end = date(2024, 1, 1), date(2024, 1, 31)
+        conn = Mock()
+        with patch.object(indicadores, "datamart_connection", return_value=nullcontext(conn)), \
+                patch.object(indicadores, "fetch_all", return_value=[]) as fetch:
+            dashboard = indicadores.read_dashboard("HIBRIDO", start, end, "incluidos", ("RP01",), 0, "1.0")
+        fetch.assert_called_once_with(
+            conn, queries.MONTHLY_RESPONSE, ("HIBRIDO", True, start, end, "VAL", "VAL", Decimal("1.0"), 0, 0),
+        )
+        self.assertEqual(dashboard["filtros"]["nivel"], "1.0")
 
     def test_adherence_includes_full_iso_weeks_overlapping_the_range(self):
         conn = Mock()
         with patch.object(indicadores, "fetch_one", return_value={"cumplen": 2, "paciente_semanas": 4}) as fetch:
             result = indicadores.read_adherence(conn, "HIBRIDO", "todos", date(2024, 1, 3), date(2024, 1, 10))
-        fetch.assert_called_once_with(conn, queries.ADHERENCE, ("HIBRIDO", False, date(2024, 1, 1), date(2024, 1, 8)))
+        fetch.assert_called_once_with(
+            conn, queries.ADHERENCE, ("HIBRIDO", False, date(2024, 1, 1), date(2024, 1, 8), "ALL", "ALL", None),
+        )
         self.assertEqual(result["tasa_adherencia"], 50)
+        self.assertEqual(result["no_cumplen"], 2)
         self.assertEqual(result["estado"], "rojo")
+
+    def test_alzheimer_breakdown_orders_levels_and_evaluates_kpis(self):
+        start, end = date(2024, 1, 1), date(2024, 12, 31)
+        conn = Mock()
+        side_effects = [
+            [{"cdr": Decimal("1.0"), "pacientes": 20}, {"cdr": Decimal("0.5"), "pacientes": 50}],
+            [
+                {"cdr": Decimal("0.5"), "positivas": 8, "neutras": 1, "negativas": 1,
+                 "minutos_respuesta": Decimal("10"), "con_respuesta": 5, "respuestas_observadas": 5, "sin_respuesta": 0},
+                {"cdr": Decimal("1.0"), "positivas": 4, "neutras": 4, "negativas": 2,
+                 "minutos_respuesta": Decimal("24"), "con_respuesta": 4, "respuestas_observadas": 4, "sin_respuesta": 1},
+            ],
+        ]
+        with patch.object(indicadores, "datamart_connection", return_value=nullcontext(conn)), \
+                patch.object(indicadores, "fetch_all", side_effect=side_effects):
+            result = indicadores.read_alzheimer_breakdown("HIBRIDO", start, end, "incluidos", ("RP01",), 0)
+        self.assertEqual([row["nivel"] for row in result["niveles"]], ["0.5", "1.0"])
+        self.assertEqual(result["niveles"][0]["k1"]["valor"], 80.0)
+        self.assertEqual(result["niveles"][0]["k1"]["estado"], "verde")
+        self.assertEqual(result["niveles"][1]["k6"]["valor"], 6.0)
+        self.assertEqual(result["niveles"][1]["k6"]["estado"], "rojo")
 
     def test_semaphore_uses_unrounded_value_and_correct_direction(self):
         self.assertEqual(indicadores.status("k1", Decimal("69.999")), "ambar")

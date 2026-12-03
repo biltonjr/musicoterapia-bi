@@ -14,7 +14,7 @@ from .db import (
     DB_ERRORS, READ_ONLY, TRANSIENT_SQL_STATES, DatabaseConnectionError,
     connection, fetch_all, fetch_one, sqlstate,
 )
-from .indicadores import Scenario, monday
+from .indicadores import AlzheimerLevel, Scenario, cdr_code, cdr_label, monday
 from .pacientes import PATIENT_PAGE_SIZE, code_prefix_pattern, page_result
 from .patient_directory import PATIENT_FIELDS, patient_directory
 
@@ -118,12 +118,96 @@ def _in_placeholders(values: list[int]) -> str:
     return ", ".join("?" for _ in values)
 
 
+def _mmse_category(score: float | None) -> str | None:
+    if score is None:
+        return None
+    if score >= 24:
+        return "Normal / deterioro mínimo (≥ 24)"
+    if score >= 18:
+        return "Deterioro leve a moderado (18–23)"
+    return "Deterioro moderado a grave (< 18)"
+
+
+def read_alzheimer_profile(conn, patient_id: int) -> dict:
+    cdr_rows = fetch_all(
+        conn,
+        """SELECT ep.fecha_hora_evaluacion, re.puntuacion_obtenida
+           FROM dbo.evaluacion_paciente ep
+           JOIN dbo.resultado_evaluacion re ON re.id_evaluacion_paciente = ep.id_evaluacion_paciente
+           JOIN dbo.instrumento_evaluacion ie ON ie.id_instrumento_evaluacion = re.id_instrumento_evaluacion
+           WHERE ep.id_paciente = ? AND ie.codigo_instrumento = N'CDR' AND re.estado_puntaje = N'VALIDO'
+           ORDER BY ep.fecha_hora_evaluacion ASC, ep.id_evaluacion_paciente ASC""",
+        (patient_id,),
+    )
+    mmse_row = fetch_one(
+        conn,
+        """SELECT TOP (1) ep.fecha_hora_evaluacion, re.puntuacion_obtenida
+           FROM dbo.evaluacion_paciente ep
+           JOIN dbo.resultado_evaluacion re ON re.id_evaluacion_paciente = ep.id_evaluacion_paciente
+           JOIN dbo.instrumento_evaluacion ie ON ie.id_instrumento_evaluacion = re.id_instrumento_evaluacion
+           WHERE ep.id_paciente = ? AND ie.codigo_instrumento = N'MMSE' AND re.estado_puntaje = N'VALIDO'
+           ORDER BY ep.fecha_hora_evaluacion DESC, ep.id_evaluacion_paciente DESC""",
+        (patient_id,),
+    )
+    diag_row = fetch_one(
+        conn,
+        """SELECT TOP (1) nombre_diagnostico, estado_cognitivo, tiene_diagnostico_alzheimer,
+                          papel_alzheimer_en_diagnostico, fecha_diagnostico
+           FROM dbo.diagnostico_paciente
+           WHERE id_paciente = ?
+           ORDER BY fecha_diagnostico DESC, id_diagnostico_paciente DESC""",
+        (patient_id,),
+    )
+
+    first_cdr = cdr_rows[0] if cdr_rows else None
+    last_cdr = cdr_rows[-1] if cdr_rows else None
+    init_val = _num(first_cdr["puntuacion_obtenida"]) if first_cdr else None
+    last_val = _num(last_cdr["puntuacion_obtenida"]) if last_cdr else None
+    init_code = cdr_code(init_val) if init_val is not None else None
+    last_code = cdr_code(last_val) if last_val is not None else None
+
+    if len(cdr_rows) == 0:
+        evolution = "SIN_DATOS"
+    elif len(cdr_rows) == 1:
+        evolution = "UNICA_MEDICION"
+    elif last_val > init_val:
+        evolution = "PROGRESION"
+    elif last_val < init_val:
+        evolution = "MEJORA"
+    else:
+        evolution = "ESTABLE"
+
+    mmse_val = _num(mmse_row["puntuacion_obtenida"]) if mmse_row else None
+    stage_code = init_code or last_code or "SIN_CDR"
+    return {
+        "nivel_codigo": stage_code,
+        "nivel_etiqueta": cdr_label(stage_code),
+        "cdr_inicial": init_code,
+        "cdr_inicial_etiqueta": cdr_label(init_code) if init_code else "Sin CDR registrado",
+        "cdr_inicial_fecha": _iso_dt(first_cdr["fecha_hora_evaluacion"]) if first_cdr else None,
+        "cdr_ultimo": last_code,
+        "cdr_ultimo_etiqueta": cdr_label(last_code) if last_code else "Sin CDR registrado",
+        "cdr_ultimo_fecha": _iso_dt(last_cdr["fecha_hora_evaluacion"]) if last_cdr else None,
+        "total_mediciones_cdr": len(cdr_rows),
+        "evolucion_cdr": evolution,
+        "criterio_inclusion_cdr": init_val is not None and 0.5 <= init_val <= 2.0,
+        "estado_cognitivo": diag_row["estado_cognitivo"] if diag_row else None,
+        "nombre_diagnostico": diag_row["nombre_diagnostico"] if diag_row else None,
+        "tiene_diagnostico_alzheimer": diag_row["tiene_diagnostico_alzheimer"] if diag_row else None,
+        "papel_alzheimer_en_diagnostico": diag_row["papel_alzheimer_en_diagnostico"] if diag_row else None,
+        "mmse_ultimo": mmse_val,
+        "mmse_ultimo_fecha": _iso_dt(mmse_row["fecha_hora_evaluacion"]) if mmse_row else None,
+        "mmse_categoria": _mmse_category(mmse_val),
+    }
+
+
 @router.get("/pacientes")
 def list_form_patients(
     user: AuthenticatedUser,
     background_tasks: BackgroundTasks,
     escenario: Scenario = "HIBRIDO",
     buscar: str = Query(default="", max_length=60),
+    nivel: AlzheimerLevel = Query(default="TODOS"),
     pagina: int = Query(default=1, ge=1, le=10_000),
 ):
     prefix = buscar.strip()
@@ -134,7 +218,7 @@ def list_form_patients(
             raise HTTPException(status_code=503, detail="El directorio aún no pudo cargar los pacientes desde SQL Server")
         if patient_directory.needs_refresh():
             background_tasks.add_task(patient_directory.refresh)
-        matches = snapshot.matching(escenario, prefix)
+        matches = snapshot.matching(escenario, prefix, nivel)
         return page_result(
             matches[offset:offset + PATIENT_PAGE_SIZE], pagina, len(matches),
             snapshot.loaded_at, monotonic() >= snapshot.refresh_at,
@@ -145,6 +229,24 @@ def list_form_patients(
     if prefix:
         filters.append("p.codigo_paciente LIKE ? ESCAPE N'~'")
         params.append(code_prefix_pattern(prefix))
+    if nivel != "TODOS":
+        if nivel == "SIN_CDR":
+            filters.append("""NOT EXISTS (
+                SELECT 1 FROM dbo.evaluacion_paciente ep
+                JOIN dbo.resultado_evaluacion re ON re.id_evaluacion_paciente = ep.id_evaluacion_paciente
+                JOIN dbo.instrumento_evaluacion ie ON ie.id_instrumento_evaluacion = re.id_instrumento_evaluacion
+                WHERE ep.id_paciente = p.id_paciente AND ie.codigo_instrumento = N'CDR' AND re.estado_puntaje = N'VALIDO'
+            )""")
+        else:
+            filters.append("""(
+                SELECT TOP (1) re.puntuacion_obtenida
+                FROM dbo.evaluacion_paciente ep
+                JOIN dbo.resultado_evaluacion re ON re.id_evaluacion_paciente = ep.id_evaluacion_paciente
+                JOIN dbo.instrumento_evaluacion ie ON ie.id_instrumento_evaluacion = re.id_instrumento_evaluacion
+                WHERE ep.id_paciente = p.id_paciente AND ie.codigo_instrumento = N'CDR' AND re.estado_puntaje = N'VALIDO'
+                ORDER BY ep.fecha_hora_evaluacion ASC, ep.id_evaluacion_paciente ASC
+            ) = ?""")
+            params.append(Decimal(nivel))
     if user.alcance_datos != "GLOBAL":
         filters.append(
             """(EXISTS (
@@ -167,10 +269,22 @@ def list_form_patients(
                 if offset < total:
                     rows = fetch_all(
                         conn,
-                        f"""SELECT {PATIENT_FIELDS} FROM dbo.paciente p WHERE {where_sql}
+                        f"""SELECT {PATIENT_FIELDS},
+                                   (SELECT TOP (1) re.puntuacion_obtenida
+                                    FROM dbo.evaluacion_paciente ep
+                                    JOIN dbo.resultado_evaluacion re ON re.id_evaluacion_paciente = ep.id_evaluacion_paciente
+                                    JOIN dbo.instrumento_evaluacion ie ON ie.id_instrumento_evaluacion = re.id_instrumento_evaluacion
+                                    WHERE ep.id_paciente = p.id_paciente AND ie.codigo_instrumento = N'CDR' AND re.estado_puntaje = N'VALIDO'
+                                    ORDER BY ep.fecha_hora_evaluacion ASC, ep.id_evaluacion_paciente ASC) AS cdr_inicial
+                            FROM dbo.paciente p WHERE {where_sql}
                             ORDER BY p.codigo_paciente OFFSET ? ROWS FETCH NEXT ? ROWS ONLY""",
                         (*params, offset, PATIENT_PAGE_SIZE),
                     )
+                    for row in rows:
+                        code = cdr_code(row.get("cdr_inicial")) if row.get("cdr_inicial") is not None else "SIN_CDR"
+                        row["cdr_inicial"] = None if code == "SIN_CDR" else code
+                        row["nivel_alzheimer_codigo"] = code
+                        row["nivel_alzheimer_etiqueta"] = cdr_label(code)
             break
         except DatabaseConnectionError as exc:
             raise HTTPException(status_code=503, detail="La base de datos no está disponible. Inténtalo de nuevo.") from exc
@@ -190,6 +304,7 @@ def patient_forms_summary(patient_id: int, user: AuthenticatedUser):
     try:
         with connection(query_timeout=15) as conn:
             patient = _check_patient_access(conn, patient_id, user)
+            alzheimer_profile = None if owner_only else read_alzheimer_profile(conn, patient_id)
             counts = {
                 "FR01": fetch_one(conn, "SELECT COUNT_BIG(*) AS n FROM dbo.visita_clinica WHERE id_paciente = ?", (patient_id,))["n"],
                 "FR02": fetch_one(
@@ -277,7 +392,7 @@ def patient_forms_summary(patient_id: int, user: AuthenticatedUser):
         }
         for code in FORM_ORDER
     ]
-    return {"fuente": "OLTP", "paciente": patient, "formularios": formularios}
+    return {"fuente": "OLTP", "paciente": patient, "perfil_alzheimer": alzheimer_profile, "formularios": formularios}
 
 
 def _load_fr01(conn, patient_id: int, page: int, page_size: int) -> dict:

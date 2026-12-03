@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Database, ExternalLink, FileText, Lock, Quote } from 'lucide-react'
+import { BookOpen, Brain, Database, ExternalLink, FileText, Lock, Quote } from 'lucide-react'
 import { useAppContext, usePageAIContext } from './AppContext'
-import { FORM_METADATA, FORM_ORDER } from './metadata'
-import type { FormCode } from './metadata'
+import { ALZHEIMER_LEVELS, FORM_METADATA, FORM_ORDER, getAlzheimerLevelInfo } from './metadata'
+import type { AlzheimerLevel, FormCode } from './metadata'
 import { displayDateTime, scenarioLabels, useOperationQuery } from './operations'
 import type { Scenario } from './operations'
 
@@ -14,6 +14,31 @@ type PatientRow = {
   estado_seguimiento?: string | null
   fecha_ingreso_programa: string
   fecha_salida_programa: string | null
+  cdr_inicial?: string | null
+  cdr_ultimo?: string | null
+  nivel_alzheimer_codigo?: string
+  nivel_alzheimer_etiqueta?: string
+}
+
+type AlzheimerProfile = {
+  nivel_codigo: string
+  nivel_etiqueta: string
+  cdr_inicial: string | null
+  cdr_inicial_etiqueta: string
+  cdr_inicial_fecha: string | null
+  cdr_ultimo: string | null
+  cdr_ultimo_etiqueta: string
+  cdr_ultimo_fecha: string | null
+  total_mediciones_cdr: number
+  evolucion_cdr: 'ESTABLE' | 'PROGRESION' | 'MEJORA' | 'UNICA_MEDICION' | 'SIN_DATOS'
+  criterio_inclusion_cdr: boolean
+  estado_cognitivo: string | null
+  nombre_diagnostico: string | null
+  tiene_diagnostico_alzheimer: boolean | null
+  papel_alzheimer_en_diagnostico: string | null
+  mmse_ultimo: number | null
+  mmse_ultimo_fecha: string | null
+  mmse_categoria: string | null
 }
 
 type PatientPage = {
@@ -36,6 +61,7 @@ type FormSummaryItem = {
 type SummaryResponse = {
   fuente: string
   paciente: PatientRow
+  perfil_alzheimer?: AlzheimerProfile | null
   formularios: FormSummaryItem[]
 }
 
@@ -432,9 +458,70 @@ function RenderFR08({ data }: { data: FormDetailResponse }) {
   </div>
 }
 
+const evolutionLabels: Record<AlzheimerProfile['evolucion_cdr'], { label: string; cls: string }> = {
+  ESTABLE: { label: 'CDR estable', cls: 'positive' },
+  MEJORA: { label: 'Mejora en CDR', cls: 'positive' },
+  PROGRESION: { label: 'Progresión en CDR', cls: 'negative' },
+  UNICA_MEDICION: { label: 'Única medición CDR', cls: '' },
+  SIN_DATOS: { label: 'Sin mediciones CDR', cls: '' },
+}
+
+function AlzheimerProfileCard({ profile }: { profile: AlzheimerProfile }) {
+  const stage = getAlzheimerLevelInfo(profile.cdr_ultimo ?? profile.cdr_inicial ?? profile.nivel_codigo)
+  const evo = evolutionLabels[profile.evolucion_cdr]
+  const changed = profile.cdr_inicial && profile.cdr_ultimo && profile.cdr_inicial !== profile.cdr_ultimo
+
+  return <div className="alzheimer-profile-card">
+    <div className="alzheimer-profile-head">
+      <strong><Brain size={15} /> Nivel de Alzheimer y estadio clínico (OLTP)</strong>
+      <div className="tag-list">
+        <span className={'alzheimer-pill ' + stage.tone}>{stage.label}</span>
+        <span className={'tag-pill ' + evo.cls}>{evo.label}</span>
+        <span className={'tag-pill ' + (profile.criterio_inclusion_cdr ? 'positive' : 'neutral')}>
+          {profile.criterio_inclusion_cdr ? 'Elegible por CDR inicial (0,5–2)' : 'Fuera de rango CDR inicial (0,5–2)'}
+        </span>
+      </div>
+    </div>
+    <dl className="operation-summary">
+      <div>
+        <dt>Estadio CDR inicial → último</dt>
+        <dd>
+          {changed
+            ? `${profile.cdr_inicial_etiqueta} → ${profile.cdr_ultimo_etiqueta}`
+            : profile.cdr_inicial_etiqueta}
+          {profile.total_mediciones_cdr > 0 ? ` (${profile.total_mediciones_cdr} eval.)` : ''}
+        </dd>
+      </div>
+      <div>
+        <dt>Etapa cognitiva (FR01)</dt>
+        <dd>{prettyEnum(profile.estado_cognitivo)}</dd>
+      </div>
+      <div>
+        <dt>Diagnóstico de Alzheimer</dt>
+        <dd>
+          {profile.tiene_diagnostico_alzheimer === true
+            ? `Sí · ${prettyEnum(profile.papel_alzheimer_en_diagnostico)}`
+            : profile.tiene_diagnostico_alzheimer === false
+              ? 'No'
+              : 'No consta'}
+        </dd>
+      </div>
+      <div>
+        <dt>Último MMSE válido (FR07)</dt>
+        <dd>
+          {profile.mmse_ultimo == null
+            ? 'Sin registro'
+            : `${decimal.format(profile.mmse_ultimo)} / 30 · ${profile.mmse_categoria}`}
+        </dd>
+      </div>
+    </dl>
+  </div>
+}
+
 export default function PatientFormsPage() {
   const { demoMode } = useAppContext()
   const [scenario, setScenario] = useState<Scenario>('HIBRIDO')
+  const [levelFilter, setLevelFilter] = useState<AlzheimerLevel>('TODOS')
   const [search, setSearch] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [patientPage, setPatientPage] = useState(1)
@@ -455,9 +542,14 @@ export default function PatientFormsPage() {
 
   useEffect(() => {
     if (resultsRef.current) resultsRef.current.scrollTop = 0
-  }, [scenario, appliedSearch, patientPage])
+  }, [scenario, levelFilter, appliedSearch, patientPage])
 
-  const listParams = new URLSearchParams({ escenario: scenario, buscar: appliedSearch, pagina: String(patientPage) })
+  const listParams = new URLSearchParams({
+    escenario: scenario,
+    buscar: appliedSearch,
+    nivel: levelFilter,
+    pagina: String(patientPage),
+  })
   const patientList = useOperationQuery<PatientPage>(`/api/formularios/pacientes?${listParams}`)
   const summary = useOperationQuery<SummaryResponse>(
     selectedPatient === null ? null : `/api/formularios/pacientes/${selectedPatient}/resumen`,
@@ -488,6 +580,7 @@ export default function PatientFormsPage() {
       summary: `Paciente ${p.codigo_paciente} (${scenarioLabels[p.escenario]}) · Formulario activo: ${activeForm} — ${formMeta.name}`,
       fullData: {
         paciente: p,
+        nivel_alzheimer: summary.data.perfil_alzheimer ?? null,
         conteo_formularios_oltp: summary.data.formularios,
         formulario_actual: {
           codigo: activeForm,
@@ -502,8 +595,8 @@ export default function PatientFormsPage() {
       items: [
         {
           id: 'resumen_paciente',
-          label: `Resumen de fichas de ${p.codigo_paciente}`,
-          data: { paciente: p, conteo_formularios: summary.data.formularios },
+          label: `Resumen y nivel de Alzheimer de ${p.codigo_paciente}`,
+          data: { paciente: p, nivel_alzheimer: summary.data.perfil_alzheimer ?? null, conteo_formularios: summary.data.formularios },
         },
         {
           id: activeForm,
@@ -554,6 +647,17 @@ export default function PatientFormsPage() {
             <option value="SINTETICO_IA">Sintético IA</option>
           </select>
         </label>
+        <label>Nivel de Alzheimer (CDR inicial)
+          <select value={levelFilter} onChange={event => {
+            setLevelFilter(event.target.value as AlzheimerLevel)
+            setPatientPage(1)
+            setSelectedPatient(null)
+          }}>
+            {ALZHEIMER_LEVELS.map(lvl => (
+              <option key={lvl.code} value={lvl.code}>{lvl.label}</option>
+            ))}
+          </select>
+        </label>
         <label>Buscar por código
           <input value={search} maxLength={60} placeholder="Ej. NACC o SYN" onChange={event => setSearch(event.target.value)} />
         </label>
@@ -572,18 +676,24 @@ export default function PatientFormsPage() {
           </p>
         </nav>
         <div className="operation-result-list patient-results" ref={resultsRef}>
-          {pageData?.pacientes.map(row => (
-            <button
-              type="button"
-              key={row.id_paciente}
-              className="operation-result"
-              aria-pressed={selectedPatient === row.id_paciente}
-              onClick={() => { setSelectedPatient(row.id_paciente); setFormPage(1) }}
-            >
-              <strong>{row.codigo_paciente}</strong>
-              <small>{row.fecha_ingreso_programa}</small>
-            </button>
-          ))}
+          {pageData?.pacientes.map(row => {
+            const lvl = getAlzheimerLevelInfo(row.nivel_alzheimer_codigo)
+            return (
+              <button
+                type="button"
+                key={row.id_paciente}
+                className="operation-result"
+                aria-pressed={selectedPatient === row.id_paciente}
+                onClick={() => { setSelectedPatient(row.id_paciente); setFormPage(1) }}
+              >
+                <strong>{row.codigo_paciente}</strong>
+                <small style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
+                  <span>{row.fecha_ingreso_programa}</span>
+                  <span className={'alzheimer-pill ' + lvl.tone}>{lvl.shortLabel}</span>
+                </small>
+              </button>
+            )
+          })}
         </div>
       </section>
 
@@ -604,6 +714,8 @@ export default function PatientFormsPage() {
               </div>
               <span className="form-oltp-pill"><Database size={13} /> Fuente: OLTP (Solo lectura)</span>
             </div>
+
+            {summary.data.perfil_alzheimer && <AlzheimerProfileCard profile={summary.data.perfil_alzheimer} />}
 
             <div className="forms-tabs" role="tablist" aria-label="Formularios del paciente">
               {FORM_ORDER.map(code => {

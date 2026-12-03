@@ -11,14 +11,15 @@ class PatientDirectoryTests(unittest.TestCase):
     def test_loads_once_and_filters_codes_within_the_selected_scenario(self):
         store = directory.PatientDirectory()
         rows = [
-            {"escenario": "HIBRIDO", "codigo_paciente": "H-002", "id_paciente": 2},
-            {"escenario": "HIBRIDO", "codigo_paciente": "h-001", "id_paciente": 1},
-            {"escenario": "SINTETICO_IA", "codigo_paciente": "H-003", "id_paciente": 3},
+            {"escenario": "HIBRIDO", "codigo_paciente": "H-002", "id_paciente": 2, "cdr_inicial": 1.0},
+            {"escenario": "HIBRIDO", "codigo_paciente": "h-001", "id_paciente": 1, "cdr_inicial": 0.5},
+            {"escenario": "SINTETICO_IA", "codigo_paciente": "H-003", "id_paciente": 3, "cdr_inicial": 2.0},
         ]
         with patch.object(directory, "connection", side_effect=lambda **_: nullcontext(Mock())), \
                 patch.object(directory, "fetch_all", return_value=rows) as read:
             result = store.get()
             self.assertEqual([row["id_paciente"] for row in result.matching("HIBRIDO", "h-")], [1, 2])
+            self.assertEqual([row["id_paciente"] for row in result.matching("HIBRIDO", "", "1.0")], [2])
             self.assertEqual(result.matching("HIBRIDO", "%"), [])
             self.assertIs(store.get(), result)
             read.assert_called_once()

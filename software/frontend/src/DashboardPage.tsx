@@ -1,31 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as echarts from 'echarts/core'
-import { LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent } from 'echarts/components'
+import { BarChart, LineChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import { BookOpen, Calculator, ExternalLink, FileSpreadsheet, Sparkles } from 'lucide-react'
+import { BookOpen, Brain, Calculator, ExternalLink, FileSpreadsheet, Filter, Sparkles } from 'lucide-react'
 import { useAppContext, usePageAIContext } from './AppContext'
 import { useSession } from './Auth'
 import {
+  ALZHEIMER_LEVELS,
   DEFAULT_THRESHOLDS,
   KPI_METADATA,
+  KPI_ORDER,
   evaluateSemaphore,
   formatThresholdRanges,
+  getAlzheimerLevelInfo,
   isThresholdModified,
 } from './metadata'
-import type { KpiId, SemaphoreStatus, ThresholdMap } from './metadata'
+import type { AlzheimerLevel, KpiId, SemaphoreStatus, ThresholdMap } from './metadata'
 import { populationLabels, scenarioLabels, useOperationQuery } from './operations'
 import type { Population, Scenario } from './operations'
 import './indicators.css'
 
-echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
+echarts.use([LineChart, BarChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
 type Rated<T> = T & { estado: SemaphoreStatus }
-type Filters = { escenario: Scenario | 'COMPARAR'; poblacion: Population; desde: string; hasta: string }
+type Filters = {
+  escenario: Scenario | 'COMPARAR'
+  poblacion: Population
+  nivel: AlzheimerLevel
+  desde: string
+  hasta: string
+}
 type Monthly = { mes: string; positivas: number; participaciones_validas: number; tasa_positiva: number | null }
 
 type Dashboard = {
-  filtros: { escenario: Scenario; alcance: 'global' | 'propios' }
+  filtros: { escenario: Scenario; nivel?: AlzheimerLevel; alcance: 'global' | 'propios' }
   datos_desactualizados?: boolean
   k1?: Rated<{
     tasa_positiva: number | null
@@ -96,10 +105,28 @@ type Dashboard = {
   respuesta_mensual?: Monthly[]
 }
 
+type LevelKpiReading = { valor: number | null; base: number; estado: SemaphoreStatus }
+type LevelRow = {
+  nivel: AlzheimerLevel
+  etiqueta: string
+  pacientes: number | null
+  k1?: LevelKpiReading
+  k2?: LevelKpiReading
+  k3?: LevelKpiReading
+  k4?: LevelKpiReading
+  k5?: LevelKpiReading
+  k6?: LevelKpiReading
+  k7?: LevelKpiReading
+}
+type LevelBreakdown = { escenario: Scenario; niveles: LevelRow[] }
+type LevelBreakdownComparison = { escenarios: Record<Scenario, LevelBreakdown> }
+
 type Comparison = { escenarios: Record<Scenario, Dashboard> }
 type ScenarioSize = { escenario: Scenario; pacientes: number | null; incluidos: number | null }
 
-type MeasureChip = {
+type MeasureDetail = {
+  role?: 'num' | 'den' | 'info'
+  roleLabel?: string
   label: string
   value: string
 }
@@ -113,7 +140,8 @@ type Metric = {
   baseLabel: string
   status: SemaphoreStatus
   detail?: string
-  measures: MeasureChip[]
+  calculation: string
+  measures: MeasureDetail[]
 }
 
 const integer = new Intl.NumberFormat('es-PE')
@@ -123,7 +151,13 @@ const signedDecimals = new Intl.NumberFormat('es-PE', {
 })
 const stageLabel: Record<SemaphoreStatus, string> = { verde: 'Verde', ambar: 'Ámbar', rojo: 'Rojo', sin_datos: 'Sin datos' }
 const colors: Record<Scenario, string> = { HIBRIDO: '#12887c', SINTETICO_IA: '#6659b5' }
-const initialFilters: Filters = { escenario: 'COMPARAR', poblacion: 'incluidos', desde: '2022-01-01', hasta: '2024-12-31' }
+const initialFilters: Filters = {
+  escenario: 'COMPARAR',
+  poblacion: 'incluidos',
+  nivel: 'TODOS',
+  desde: '2022-01-01',
+  hasta: '2024-12-31',
+}
 
 function fmtDec(value: number | null | undefined, unit = '') {
   return value === null || value === undefined ? '—' : decimals.format(value) + (unit ? ' ' + unit : '')
@@ -146,23 +180,19 @@ function metricList(report: Dashboard, thresholds: ThresholdMap): Metric[] {
       base: k1.participaciones_validas,
       baseLabel: 'participaciones valoradas',
       status: evaluateSemaphore('K1', k1.tasa_positiva, thresholds),
+      calculation: k1.tasa_positiva === null
+        ? 'Sin participaciones valoradas en el periodo'
+        : `(${fmtInt(k1.positivas)} ÷ ${fmtInt(k1.participaciones_validas)}) × 100 = ${fmtDec(k1.tasa_positiva, '%')}`,
       measures: [
-        { label: 'Positivas', value: fmtInt(k1.positivas) },
-        { label: 'Neutras', value: fmtInt(k1.neutras) },
-        { label: 'Negativas', value: fmtInt(k1.negativas) },
-        { label: 'Total valoradas', value: fmtInt(k1.participaciones_validas) },
+        { role: 'num', roleLabel: 'Numerador', label: 'Participaciones con experiencia positiva', value: fmtInt(k1.positivas) },
+        { role: 'info', roleLabel: 'Desglose', label: 'Participaciones con experiencia neutra', value: fmtInt(k1.neutras) },
+        { role: 'info', roleLabel: 'Desglose', label: 'Participaciones con experiencia negativa', value: fmtInt(k1.negativas) },
+        { role: 'den', roleLabel: 'Denominador', label: 'Total de participaciones valoradas (positivas + neutras + negativas)', value: fmtInt(k1.participaciones_validas) },
       ],
     })
   }
 
   if (k2) {
-    const measures: MeasureChip[] = [
-      { label: 'Suma reducción', value: fmtDec(k2.suma_reduccion, 'pts') },
-      { label: 'Pares válidos', value: fmtInt(k2.pacientes_con_par) },
-      { label: 'Prom. basal', value: fmtDec(k2.promedio_basal, 'pts') },
-      { label: 'Prom. seguimiento', value: fmtDec(k2.promedio_seguimiento, 'pts') },
-      { label: 'Respondedores (≥6)', value: fmtInt(k2.respondedores) },
-    ]
     result.push({
       id: 'K2',
       label: KPI_METADATA.K2.label,
@@ -172,18 +202,20 @@ function metricList(report: Dashboard, thresholds: ThresholdMap): Metric[] {
       baseLabel: 'pares válidos',
       status: evaluateSemaphore('K2', k2.reduccion_promedio, thresholds),
       detail: k2.tasa_respondedores === null ? undefined : fmtDec(k2.tasa_respondedores, '%') + ' respondió (≥6 pts)',
-      measures,
+      calculation: k2.reduccion_promedio === null
+        ? 'Sin pacientes con par basal y seguimiento válido'
+        : `${fmtDec(k2.suma_reduccion)} ÷ ${fmtInt(k2.pacientes_con_par)} = ${fmtDec(k2.reduccion_promedio, 'pts')} (basal ${fmtDec(k2.promedio_basal)} − seguimiento ${fmtDec(k2.promedio_seguimiento)})`,
+      measures: [
+        { role: 'num', roleLabel: 'Numerador', label: 'Suma de reducciones individuales (CMAI basal − seguimiento)', value: fmtDec(k2.suma_reduccion, 'pts') },
+        { role: 'den', roleLabel: 'Denominador', label: 'Pacientes con evaluación basal y de seguimiento válidas', value: fmtInt(k2.pacientes_con_par) },
+        { role: 'info', roleLabel: 'Media', label: 'Puntaje CMAI basal promedio', value: fmtDec(k2.promedio_basal, 'pts') },
+        { role: 'info', roleLabel: 'Media', label: 'Puntaje CMAI de último seguimiento promedio', value: fmtDec(k2.promedio_seguimiento, 'pts') },
+        { role: 'info', roleLabel: 'Meta', label: 'Pacientes respondedores (reducción ≥ 6 pts)', value: fmtInt(k2.respondedores) },
+      ],
     })
   }
 
   if (k3) {
-    const measures: MeasureChip[] = [
-      { label: 'Suma reducción', value: fmtDec(k3.suma_reduccion, 'pts') },
-      { label: 'Pares válidos', value: fmtInt(k3.pacientes_con_par) },
-      { label: 'Prom. basal', value: fmtDec(k3.promedio_basal, 'pts') },
-      { label: 'Prom. seguimiento', value: fmtDec(k3.promedio_seguimiento, 'pts') },
-      { label: 'Basal >10 / Cruces ≤10', value: `${fmtInt(k3.basales_sobre_corte)} / ${fmtInt(k3.cruces_corte)}` },
-    ]
     result.push({
       id: 'K3',
       label: KPI_METADATA.K3.label,
@@ -193,7 +225,16 @@ function metricList(report: Dashboard, thresholds: ThresholdMap): Metric[] {
       baseLabel: 'pares válidos',
       status: evaluateSemaphore('K3', k3.reduccion_promedio, thresholds),
       detail: k3.tasa_cruce_corte === null ? undefined : fmtDec(k3.tasa_cruce_corte, '%') + ' pasó de >10 a ≤10',
-      measures,
+      calculation: k3.reduccion_promedio === null
+        ? 'Sin pacientes con par basal y seguimiento válido'
+        : `${fmtDec(k3.suma_reduccion)} ÷ ${fmtInt(k3.pacientes_con_par)} = ${fmtDec(k3.reduccion_promedio, 'pts')} (basal ${fmtDec(k3.promedio_basal)} − seguimiento ${fmtDec(k3.promedio_seguimiento)})`,
+      measures: [
+        { role: 'num', roleLabel: 'Numerador', label: 'Suma de reducciones individuales (CSDD basal − seguimiento)', value: fmtDec(k3.suma_reduccion, 'pts') },
+        { role: 'den', roleLabel: 'Denominador', label: 'Pacientes con evaluación basal y de seguimiento válidas', value: fmtInt(k3.pacientes_con_par) },
+        { role: 'info', roleLabel: 'Media', label: 'Puntaje CSDD basal promedio', value: fmtDec(k3.promedio_basal, 'pts') },
+        { role: 'info', roleLabel: 'Media', label: 'Puntaje CSDD de último seguimiento promedio', value: fmtDec(k3.promedio_seguimiento, 'pts') },
+        { role: 'info', roleLabel: 'Corte', label: 'Basal > 10 pts que bajaron a ≤ 10 pts', value: `${fmtInt(k3.cruces_corte)} de ${fmtInt(k3.basales_sobre_corte)}` },
+      ],
     })
   }
 
@@ -208,10 +249,13 @@ function metricList(report: Dashboard, thresholds: ThresholdMap): Metric[] {
       baseLabel: 'paciente-semanas en intervención',
       status: evaluateSemaphore('K4', k4.tasa_adherencia, thresholds),
       detail: fmtInt(k4.cumplen) + ' cumplieron la dosis',
+      calculation: k4.tasa_adherencia === null
+        ? 'Sin paciente-semanas en intervención'
+        : `(${fmtInt(k4.cumplen)} ÷ ${fmtInt(k4.paciente_semanas)}) × 100 = ${fmtDec(k4.tasa_adherencia, '%')}`,
       measures: [
-        { label: 'Cumplen dosis', value: fmtInt(k4.cumplen) },
-        { label: 'No cumplen', value: fmtInt(noCumplen) },
-        { label: 'Total paciente-semanas', value: fmtInt(k4.paciente_semanas) },
+        { role: 'num', roleLabel: 'Numerador', label: 'Paciente-semanas que cumplieron la dosis (≥ 3 sesiones y ≥ 30 min)', value: fmtInt(k4.cumplen) },
+        { role: 'info', roleLabel: 'Desglose', label: 'Paciente-semanas que no cumplieron la dosis', value: fmtInt(noCumplen) },
+        { role: 'den', roleLabel: 'Denominador', label: 'Total de paciente-semanas en intervención', value: fmtInt(k4.paciente_semanas) },
       ],
     })
   }
@@ -227,11 +271,14 @@ function metricList(report: Dashboard, thresholds: ThresholdMap): Metric[] {
       status: evaluateSemaphore('K5', k5.promedio, thresholds),
       detail: k5.variacion === null ? undefined
         : signedDecimals.format(k5.variacion) + ' pts desde el primer MMSE · ' + fmtInt(k5.pacientes_con_variacion) + ' pacientes',
+      calculation: k5.promedio === null
+        ? 'Sin pacientes con MMSE válido en el periodo'
+        : `${fmtDec(k5.suma_puntaje)} ÷ ${fmtInt(k5.pacientes)} = ${fmtDec(k5.promedio, 'pts')}`,
       measures: [
-        { label: 'Suma último MMSE', value: fmtDec(k5.suma_puntaje, 'pts') },
-        { label: 'Pacientes con MMSE', value: fmtInt(k5.pacientes) },
-        { label: 'Suma variación', value: fmtDec(k5.suma_variacion, 'pts') },
-        { label: 'Pacientes con ≥2 visitas', value: fmtInt(k5.pacientes_con_variacion) },
+        { role: 'num', roleLabel: 'Numerador', label: 'Suma del último puntaje MMSE válido por paciente', value: fmtDec(k5.suma_puntaje, 'pts') },
+        { role: 'den', roleLabel: 'Denominador', label: 'Cantidad de pacientes con al menos un MMSE válido', value: fmtInt(k5.pacientes) },
+        { role: 'info', roleLabel: 'Cambio', label: 'Suma de variaciones (último MMSE − primer MMSE)', value: fmtDec(k5.suma_variacion, 'pts') },
+        { role: 'info', roleLabel: 'Base cambio', label: 'Pacientes con 2 o más evaluaciones MMSE en fechas distintas', value: fmtInt(k5.pacientes_con_variacion) },
       ],
     })
   }
@@ -246,12 +293,15 @@ function metricList(report: Dashboard, thresholds: ThresholdMap): Metric[] {
       baseLabel: 'participaciones con latencia válida',
       status: evaluateSemaphore('K6', k6.tiempo_promedio_minutos, thresholds),
       detail: k6.tasa_sin_respuesta === null ? undefined : fmtDec(k6.tasa_sin_respuesta, '%') + ' sin respuesta confirmada',
+      calculation: k6.tiempo_promedio_minutos === null
+        ? 'Sin participaciones con latencia válida registrada'
+        : `${fmtDec(k6.minutos_respuesta)} min ÷ ${fmtInt(k6.con_respuesta)} = ${fmtDec(k6.tiempo_promedio_minutos, 'min')}`,
       measures: [
-        { label: 'Suma minutos', value: fmtDec(k6.minutos_respuesta, 'min') },
-        { label: 'Con latencia válida', value: fmtInt(k6.con_respuesta) },
-        { label: 'Observadas', value: fmtInt(k6.respuestas_observadas) },
-        { label: 'Sin respuesta', value: fmtInt(k6.sin_respuesta) },
-        { label: 'Base observada total', value: fmtInt(k6.observaciones_validas) },
+        { role: 'num', roleLabel: 'Numerador', label: 'Suma de minutos hasta la primera respuesta positiva', value: fmtDec(k6.minutos_respuesta, 'min') },
+        { role: 'den', roleLabel: 'Denominador', label: 'Participaciones con respuesta positiva y latencia medida', value: fmtInt(k6.con_respuesta) },
+        { role: 'info', roleLabel: 'Observadas', label: 'Participaciones con respuesta positiva observada', value: fmtInt(k6.respuestas_observadas) },
+        { role: 'info', roleLabel: 'Sin resp.', label: 'Participaciones sin respuesta positiva confirmada', value: fmtInt(k6.sin_respuesta) },
+        { role: 'info', roleLabel: 'Base tasa', label: 'Total de observaciones válidas (observadas + sin respuesta)', value: fmtInt(k6.observaciones_validas) },
       ],
     })
   }
@@ -266,13 +316,14 @@ function metricList(report: Dashboard, thresholds: ThresholdMap): Metric[] {
       baseLabel: 'pacientes con dos trimestres',
       status: evaluateSemaphore('K7', k7.reduccion_promedio, thresholds),
       detail: fmtInt(k7.turnos_comparados) + ' turnos válidos comparados',
+      calculation: k7.reduccion_promedio === null
+        ? 'Sin pacientes con al menos dos trimestres observados'
+        : `${fmtDec(k7.suma_reduccion)} ÷ ${fmtInt(k7.pacientes_comparables)} = ${fmtDec(k7.reduccion_promedio, 'ep/turno')} (inicial ${fmtDec(k7.tasa_inicial)} − reciente ${fmtDec(k7.tasa_reciente)})`,
       measures: [
-        { label: 'Suma reducción tasas', value: fmtDec(k7.suma_reduccion) },
-        { label: 'Pacientes comparables', value: fmtInt(k7.pacientes_comparables) },
-        { label: 'Tasa inicial prom.', value: fmtDec(k7.tasa_inicial, 'ep/turno') },
-        { label: 'Tasa reciente prom.', value: fmtDec(k7.tasa_reciente, 'ep/turno') },
-        { label: 'Ep./Turnos inicial', value: `${fmtInt(k7.episodios_inicial)} / ${fmtInt(k7.turnos_inicial)}` },
-        { label: 'Ep./Turnos reciente', value: `${fmtInt(k7.episodios_reciente)} / ${fmtInt(k7.turnos_reciente)}` },
+        { role: 'num', roleLabel: 'Numerador', label: 'Suma de reducciones de tasa entre trimestre inicial y reciente', value: fmtDec(k7.suma_reduccion) },
+        { role: 'den', roleLabel: 'Denominador', label: 'Pacientes con al menos 2 trimestres con turnos válidos', value: fmtInt(k7.pacientes_comparables) },
+        { role: 'info', roleLabel: 'Trim. inicial', label: 'Tasa promedio inicial (episodios / turnos válidos)', value: `${fmtDec(k7.tasa_inicial)} (${fmtInt(k7.episodios_inicial)} / ${fmtInt(k7.turnos_inicial)})` },
+        { role: 'info', roleLabel: 'Trim. reciente', label: 'Tasa promedio reciente (episodios / turnos válidos)', value: `${fmtDec(k7.tasa_reciente)} (${fmtInt(k7.episodios_reciente)} / ${fmtInt(k7.turnos_reciente)})` },
       ],
     })
   }
@@ -280,23 +331,29 @@ function metricList(report: Dashboard, thresholds: ThresholdMap): Metric[] {
   return result
 }
 
-function MetricMeasures({ measures }: { measures: MeasureChip[] }) {
-  return <div className="kpi-measures-grid">
-    {measures.map(item => (
-      <span className="kpi-measure-chip" key={item.label}>
-        <span>{item.label}:</span>
-        <strong>{item.value}</strong>
-      </span>
-    ))}
-  </div>
+function MetricMeasuresList({ calculation, measures }: { calculation: string; measures: MeasureDetail[] }) {
+  return <>
+    <div className="kpi-formula-calc">{calculation}</div>
+    <div className="kpi-measures-list">
+      {measures.map(item => (
+        <div className="kpi-measure-row" key={item.label}>
+          <span>
+            {item.roleLabel && <span className={'measure-role ' + (item.role ?? 'info')}>{item.roleLabel}</span>}
+            {item.label}
+          </span>
+          <strong>{item.value}</strong>
+        </div>
+      ))}
+    </div>
+  </>
 }
 
-function FormulaBlock({ id, measures }: { id: KpiId; measures?: MeasureChip[] }) {
+function FormulaBlock({ id, metric }: { id: KpiId; metric?: Metric }) {
   const meta = KPI_METADATA[id]
   return <div className="kpi-formula-box">
-    <div className="kpi-formula-head"><Calculator size={12} />Fórmula utilizada</div>
+    <div className="kpi-formula-head"><Calculator size={12} />Fórmula utilizada y medidas</div>
     <div className="kpi-formula-expr">{meta.formula}</div>
-    {measures && <MetricMeasures measures={measures} />}
+    {metric && <MetricMeasuresList calculation={metric.calculation} measures={metric.measures} />}
   </div>
 }
 
@@ -309,7 +366,7 @@ function DemoKpiDetails({ id, thresholds }: { id: KpiId; thresholds: ThresholdMa
 
   return <div className="demo-kpi-box">
     <div className="demo-box-title">
-      <span><BookOpen size={12} style={{ verticalAlign: '-2px', marginRight: 5 }} />Modo demostración · Trazabilidad del indicador</span>
+      <span><BookOpen size={12} style={{ verticalAlign: '-2px', marginRight: 5 }} />Modo demostración · Semáforos y fuentes</span>
       {modified && <span className="demo-badge-custom">Semáforo personalizado</span>}
     </div>
     <div>
@@ -347,13 +404,18 @@ function DemoKpiDetails({ id, thresholds }: { id: KpiId; thresholds: ThresholdMa
   </div>
 }
 
-function MetricReading({ metric, showMeasures = false }: { metric: Metric; showMeasures?: boolean }) {
+function MetricReading({ metric, showDemoMeasures = false }: { metric: Metric; showDemoMeasures?: boolean }) {
   return <div className="indicator-reading">
     <div><strong>{fmtDec(metric.value)}</strong>{metric.value !== null && <small>{metric.unit}</small>}
       <span className={'indicator-status status-' + metric.status}>{stageLabel[metric.status]}</span></div>
     <p>{fmtInt(metric.base)} {metric.baseLabel}</p>
     {metric.detail && <p>{metric.detail}</p>}
-    {showMeasures && <MetricMeasures measures={metric.measures} />}
+    {showDemoMeasures && (
+      <div className="kpi-formula-box" style={{ marginTop: 8 }}>
+        <div className="kpi-formula-head"><Calculator size={11} />Cálculo con datos del escenario</div>
+        <MetricMeasuresList calculation={metric.calculation} measures={metric.measures} />
+      </div>
+    )}
   </div>
 }
 
@@ -370,7 +432,7 @@ function MetricComparison({
 }) {
   return <div className="panel indicator-table-wrap">
     <table className="indicator-table">
-      <thead><tr><th scope="col">Indicador y fórmula</th><th scope="col">Híbrido</th><th scope="col">Sintético IA</th>
+      <thead><tr><th scope="col">Indicador{demoMode ? ' y fórmula' : ''}</th><th scope="col">Híbrido</th><th scope="col">Sintético IA</th>
         <th scope="col">Diferencia IA − híbrido</th></tr></thead>
       <tbody>{first.map(metric => {
         const other = second.find(item => item.id === metric.id)
@@ -380,11 +442,11 @@ function MetricComparison({
           <th scope="row">
             <span className="kpi-code">{metric.id}</span>
             <span>{metric.label}</span>
-            <FormulaBlock id={metric.id} />
+            {demoMode && <FormulaBlock id={metric.id} />}
             {demoMode && <DemoKpiDetails id={metric.id} thresholds={thresholds} />}
           </th>
-          <td><MetricReading metric={metric} showMeasures /></td>
-          <td>{other && <MetricReading metric={other} showMeasures />}</td>
+          <td><MetricReading metric={metric} showDemoMeasures={demoMode} /></td>
+          <td>{other && <MetricReading metric={other} showDemoMeasures={demoMode} />}</td>
           <td className="indicator-delta">{delta === null ? '—' : signedDecimals.format(delta) + ' ' + unit}</td>
         </tr>
       })}</tbody>
@@ -428,6 +490,160 @@ function Trend({ reports }: { reports: Dashboard[] }) {
   return <div className="chart" ref={container} role="img" aria-label="Tendencia mensual de experiencias positivas por escenario" />
 }
 
+function AlzheimerBarChart({ breakdowns, kpi }: { breakdowns: LevelBreakdown[]; kpi: KpiId }) {
+  const container = useRef<HTMLDivElement>(null)
+  const key = kpi.toLowerCase() as 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7'
+  const meta = KPI_METADATA[kpi]
+
+  useEffect(() => {
+    if (!container.current) return
+    const chart = echarts.init(container.current)
+    const levelCodes = Array.from(new Set(breakdowns.flatMap(b => b.niveles.map(n => n.nivel))))
+    const categories = levelCodes.map(code => getAlzheimerLevelInfo(code).shortLabel)
+
+    chart.setOption({
+      grid: { left: 48, right: 16, top: 34, bottom: 38 },
+      legend: { top: 0, textStyle: { fontSize: 11, color: '#4d6578' } },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        valueFormatter: (value: unknown) => typeof value === 'number' ? fmtDec(value, meta.unit) : '—',
+      },
+      xAxis: { type: 'category', data: categories, axisLabel: { fontSize: 11, color: '#465e71' } },
+      yAxis: {
+        type: 'value',
+        axisLabel: { formatter: meta.unit === '%' ? '{value}%' : '{value}' },
+        splitLine: { lineStyle: { color: '#edf1f4' } },
+      },
+      series: breakdowns.map(b => {
+        const byLevel = new Map(b.niveles.map(n => [n.nivel, n[key]?.valor ?? null]))
+        return {
+          name: scenarioLabels[b.escenario],
+          type: 'bar',
+          barMaxWidth: 36,
+          itemStyle: { color: colors[b.escenario], borderRadius: [5, 5, 0, 0] },
+          data: levelCodes.map(code => byLevel.get(code) ?? null),
+        }
+      }),
+    })
+    const observer = new ResizeObserver(() => chart.resize())
+    observer.observe(container.current)
+    return () => { observer.disconnect(); chart.dispose() }
+  }, [breakdowns, key, meta.unit])
+
+  return <div className="chart" style={{ height: 240 }} ref={container} role="img" aria-label={`Comparación de ${kpi} por nivel de Alzheimer (CDR)`} />
+}
+
+function AlzheimerBreakdownSection({
+  breakdowns,
+  loading,
+  error,
+  thresholds,
+  activeLevel,
+  availableKpis,
+  onSelectLevel,
+}: {
+  breakdowns: LevelBreakdown[]
+  loading: boolean
+  error: string
+  thresholds: ThresholdMap
+  activeLevel: AlzheimerLevel
+  availableKpis: KpiId[]
+  onSelectLevel: (level: AlzheimerLevel) => void
+}) {
+  const [chartKpi, setChartKpi] = useState<KpiId>('K5')
+  const selectedKpi = availableKpis.includes(chartKpi) ? chartKpi : (availableKpis[0] ?? 'K1')
+
+  return <section className="panel alzheimer-section">
+    <div className="alzheimer-chart-controls">
+      <div>
+        <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 16 }}>
+          <Brain size={18} /> Relación por nivel de Alzheimer (CDR inicial)
+        </h2>
+        <p className="intro" style={{ marginTop: 3 }}>
+          Compara cómo evolucionan los indicadores según la gravedad clínica inicial en la escala CDR (Clinical Dementia Rating). Haz clic en un nivel para filtrar todo el tablero.
+        </p>
+      </div>
+      {activeLevel !== 'TODOS' && (
+        <button type="button" className="operation-secondary" style={{ fontSize: 11 }} onClick={() => onSelectLevel('TODOS')}>
+          Quitar filtro de nivel ({getAlzheimerLevelInfo(activeLevel).shortLabel})
+        </button>
+      )}
+    </div>
+
+    {loading && <p className="operation-help" role="status">Calculando desglose por nivel de Alzheimer (CDR)…</p>}
+    {error && <p className="operation-error" role="alert">{error}</p>}
+
+    {!!breakdowns.length && <>
+      {!!availableKpis.length && (
+        <div className="alzheimer-metric-tabs" role="group" aria-label="Indicador en el gráfico por nivel de Alzheimer">
+          {availableKpis.map(id => (
+            <button
+              key={id}
+              type="button"
+              className={'alzheimer-metric-btn' + (selectedKpi === id ? ' active' : '')}
+              onClick={() => setChartKpi(id)}
+            >
+              {id} · {KPI_METADATA[id].label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!!availableKpis.length && <AlzheimerBarChart breakdowns={breakdowns} kpi={selectedKpi} />}
+
+      {breakdowns.map(block => (
+        <div key={block.escenario} className="operation-stack" style={{ gap: 8 }}>
+          {breakdowns.length > 1 && <h3 style={{ margin: '4px 0 0', fontSize: 13 }}>{scenarioLabels[block.escenario]}</h3>}
+          <div className="form-table-wrap">
+            <table className="alzheimer-table">
+              <thead>
+                <tr>
+                  <th>Nivel de Alzheimer (CDR inicial)</th>
+                  <th>Pacientes</th>
+                  {availableKpis.map(id => <th key={id}>{id} ({KPI_METADATA[id].unit})</th>)}
+                  <th>Filtrar</th>
+                </tr>
+              </thead>
+              <tbody>{block.niveles.map(row => {
+                const info = getAlzheimerLevelInfo(row.nivel)
+                const isSelected = activeLevel === row.nivel
+                return <tr key={row.nivel} className={isSelected ? 'highlighted-level' : ''}>
+                  <td>
+                    <span className={'alzheimer-pill ' + info.tone}>{info.label}</span>
+                  </td>
+                  <td><strong>{row.pacientes == null ? '—' : fmtInt(row.pacientes)}</strong></td>
+                  {availableKpis.map(id => {
+                    const key = id.toLowerCase() as 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'k6' | 'k7'
+                    const reading = row[key]
+                    const status = evaluateSemaphore(id, reading?.valor, thresholds)
+                    return <td key={id}>
+                      <span className="alzheimer-cell-val">
+                        <strong>{fmtDec(reading?.valor)}</strong>
+                        <span className={'indicator-status status-' + status}>{stageLabel[status]}</span>
+                      </span>
+                    </td>
+                  })}
+                  <td>
+                    <button
+                      type="button"
+                      className="operation-secondary"
+                      style={{ fontSize: 11, padding: '4px 9px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      onClick={() => onSelectLevel(isSelected ? 'TODOS' : row.nivel)}
+                    >
+                      <Filter size={11} /> {isSelected ? 'Activo' : 'Filtrar'}
+                    </button>
+                  </td>
+                </tr>
+              })}</tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+    </>}
+  </section>
+}
+
 function ExperiencePanels({ reports }: { reports: Dashboard[] }) {
   return <div className="analysis-grid">
     <section className="panel">
@@ -465,12 +681,36 @@ export default function DashboardPage() {
   const { demoMode, thresholds, hasCustomThresholds, setAIDrawerOpen } = useAppContext()
   const [draft, setDraft] = useState<Filters>(initialFilters)
   const [applied, setApplied] = useState<Filters>(initialFilters)
+
   const dashboard = useOperationQuery<Dashboard | Comparison>('/api/tablero?' + new URLSearchParams(applied))
-  const scenarioSizes = useOperationQuery<ScenarioSize[]>(user.alcance_datos === 'GLOBAL' ? '/api/escenarios' : null)
+  const scenarioSizes = useOperationQuery<ScenarioSize[]>(
+    user.alcance_datos === 'GLOBAL' ? `/api/escenarios?nivel=${encodeURIComponent(applied.nivel)}` : null,
+  )
+  const breakdownParams = new URLSearchParams({
+    escenario: applied.escenario,
+    poblacion: applied.poblacion,
+    desde: applied.desde,
+    hasta: applied.hasta,
+  })
+  const levelBreakdown = useOperationQuery<LevelBreakdown | LevelBreakdownComparison>(
+    `/api/tablero/niveles-alzheimer?${breakdownParams}`,
+  )
+
   const reports = useMemo(() => dashboard.data ? ('escenarios' in dashboard.data
     ? [dashboard.data.escenarios.HIBRIDO, dashboard.data.escenarios.SINTETICO_IA] : [dashboard.data]) : [], [dashboard.data])
+  const breakdowns = useMemo(() => levelBreakdown.data ? ('escenarios' in levelBreakdown.data
+    ? [levelBreakdown.data.escenarios.HIBRIDO, levelBreakdown.data.escenarios.SINTETICO_IA] : [levelBreakdown.data]) : [], [levelBreakdown.data])
   const metrics = useMemo(() => reports.map(report => metricList(report, thresholds)), [reports, thresholds])
+  const availableKpis = useMemo(
+    () => KPI_ORDER.filter(id => metrics[0]?.some(m => m.id === id)),
+    [metrics],
+  )
   const invalidDates = draft.desde > draft.hasta
+
+  function applyAlzheimerLevel(nextLevel: AlzheimerLevel) {
+    setDraft(prev => ({ ...prev, nivel: nextLevel }))
+    setApplied(prev => ({ ...prev, nivel: nextLevel }))
+  }
 
   const aiContext = useMemo(() => {
     if (!reports.length) return null
@@ -483,6 +723,7 @@ export default function DashboardPage() {
         unidad: m.unit,
         semaforo: m.status,
         formula: KPI_METADATA[m.id].formula,
+        calculo: m.calculation,
         medidas: m.measures,
         base: `${m.base} ${m.baseLabel}`,
         detalle: m.detail ?? null,
@@ -506,6 +747,11 @@ export default function DashboardPage() {
           }),
         },
       })),
+      ...(breakdowns.length ? [{
+        id: 'niveles_alzheimer',
+        label: 'Desglose K1–K7 por nivel de Alzheimer (CDR)',
+        data: breakdowns,
+      }] : []),
       ...(reports.some(r => r.respuesta_mensual?.length)
         ? [{
             id: 'tendencia_mensual',
@@ -517,22 +763,23 @@ export default function DashboardPage() {
 
     return {
       pageTitle: 'Indicadores de musicoterapia (K1–K7)',
-      summary: `${applied.escenario === 'COMPARAR' ? 'Comparación Híbrido vs Sintético IA' : scenarioLabels[applied.escenario]} · ${populationLabels[applied.poblacion]} · ${applied.desde} a ${applied.hasta}`,
+      summary: `${applied.escenario === 'COMPARAR' ? 'Comparación Híbrido vs Sintético IA' : scenarioLabels[applied.escenario]} · ${populationLabels[applied.poblacion]} · ${getAlzheimerLevelInfo(applied.nivel).shortLabel} · ${applied.desde} a ${applied.hasta}`,
       fullData: {
         filtros: applied,
         umbrales_personalizados: hasCustomThresholds,
         poblaciones: scenarioSizes.data ?? [],
         escenarios: scenariosSummary,
+        desglose_por_nivel_alzheimer_cdr: breakdowns,
       },
       items,
       suggestedPrompts: [
         'Haz un resumen ejecutivo de todos los indicadores y su estado de semáforo',
+        'Analiza cómo cambian los indicadores K1–K7 según el nivel de Alzheimer (CDR 0,5 vs CDR 1 vs CDR 2)',
         'Compara las diferencias entre el escenario Híbrido y Sintético IA',
         '¿Qué indicadores están en Ámbar o Rojo y qué medidas explican esos valores?',
-        'Evalúa la consistencia de las bases, denominadores y limitaciones metodológicas',
       ],
     }
-  }, [reports, metrics, applied, thresholds, hasCustomThresholds, scenarioSizes.data])
+  }, [reports, metrics, breakdowns, applied, thresholds, hasCustomThresholds, scenarioSizes.data])
 
   usePageAIContext(aiContext)
 
@@ -540,7 +787,10 @@ export default function DashboardPage() {
     <div className="title-row">
       <div>
         <h1>Indicadores de musicoterapia</h1>
-        <p className="intro">Resultados de sesiones, evaluaciones y turnos para el periodo seleccionado, con fórmulas y medidas desglosadas.</p>
+        <p className="intro">
+          Resultados de sesiones, evaluaciones y turnos para el periodo y nivel de Alzheimer seleccionados.
+          {!demoMode && ' Activa «Modo demostración» en el encabezado para ver fórmulas, medidas, semáforos y referencias.'}
+        </p>
       </div>
       {!!reports.length && (
         <button type="button" className="ai-trigger-btn" onClick={() => setAIDrawerOpen(true)}>
@@ -549,13 +799,18 @@ export default function DashboardPage() {
       )}
     </div>
     <form className="filter-card" onSubmit={event => { event.preventDefault(); if (!invalidDates) setApplied(draft) }}>
-      <div className="filter-grid indicator-filters">
+      <div className="filter-grid indicator-filters-extended">
         <label>Escenario<select value={draft.escenario} onChange={event => setDraft({ ...draft, escenario: event.target.value as Filters['escenario'] })}>
           <option value="COMPARAR">Comparar escenarios</option>
           <option value="HIBRIDO">Híbrido</option><option value="SINTETICO_IA">Sintético IA</option>
         </select></label>
         <label>Población<select value={draft.poblacion} onChange={event => setDraft({ ...draft, poblacion: event.target.value as Population })}>
           <option value="incluidos">{populationLabels.incluidos}</option><option value="todos">{populationLabels.todos}</option>
+        </select></label>
+        <label>Nivel de Alzheimer (CDR)<select value={draft.nivel} onChange={event => setDraft({ ...draft, nivel: event.target.value as AlzheimerLevel })}>
+          {ALZHEIMER_LEVELS.map(lvl => (
+            <option key={lvl.code} value={lvl.code}>{lvl.label}</option>
+          ))}
         </select></label>
         <label>Desde<input type="date" value={draft.desde} max={draft.hasta} required
           onChange={event => setDraft({ ...draft, desde: event.target.value })} /></label>
@@ -564,7 +819,9 @@ export default function DashboardPage() {
         <button className="apply-button" type="submit" disabled={invalidDates || dashboard.loading}>Aplicar filtros</button>
       </div>
       <div className="filter-note"><span className="note-dot" />
-        {draft.poblacion === 'incluidos' ? 'Edad de 60 años o más en la primera visita, diagnóstico de Alzheimer y primer CDR válido entre 0,5 y 2.' : 'Incluye a todos los pacientes de los escenarios seleccionados.'}
+        {draft.poblacion === 'incluidos'
+          ? 'Población elegible: edad ≥ 60 años en la primera visita, diagnóstico de Alzheimer y primer CDR válido entre 0,5 (muy leve) y 2 (moderada).'
+          : 'Incluye a todos los pacientes de los escenarios seleccionados (incluidos CDR 0, CDR 3 y sin CDR).'}
       </div>
     </form>
     {dashboard.error && <div className="error-panel" role="alert"><span>{dashboard.error}</span>
@@ -572,14 +829,16 @@ export default function DashboardPage() {
     {dashboard.loading && <p className="operation-help indicator-loading" role="status">Consultando indicadores del Datamart…</p>}
     {!!reports.length && <>
       <div className="section-heading"><div><h2>{reports.length === 2 ? 'Comparación de escenarios' : scenarioLabels[reports[0].filtros.escenario]}</h2>
-        <p className="intro">{populationLabels[applied.poblacion]} · {applied.desde} a {applied.hasta}
-          {hasCustomThresholds ? ' · Semáforos personalizados activos' : ''}</p>
+        <p className="intro">
+          {populationLabels[applied.poblacion]} · {getAlzheimerLevelInfo(applied.nivel).label} · {applied.desde} a {applied.hasta}
+          {hasCustomThresholds ? ' · Semáforos personalizados activos' : ''}
+        </p>
       </div>{user.alcance_datos === 'PROPIOS' && <span className="subdued">Registros a tu cargo</span>}</div>
       <div className="indicator-populations">{reports.map(report => {
         const scenario = report.filtros.escenario
         const population = scenarioSizes.data?.find(item => item.escenario === scenario)
         const count = applied.poblacion === 'incluidos' ? population?.incluidos : population?.pacientes
-        return count != null && <span key={scenario}>{scenarioLabels[scenario]} · {fmtInt(count)} pacientes en la población</span>
+        return count != null && <span key={scenario}>{scenarioLabels[scenario]} · {fmtInt(count)} pacientes en la población filtrada</span>
       })}</div>
       {reports.some(report => report.datos_desactualizados) &&
         <p className="operation-help" role="status">Mostrando la última lectura disponible del Datamart.</p>}
@@ -589,10 +848,19 @@ export default function DashboardPage() {
           <span className="kpi-code">{metric.id}</span>
           <h3>{metric.label}</h3>
           <MetricReading metric={metric} />
-          <FormulaBlock id={metric.id} measures={metric.measures} />
+          {demoMode && <FormulaBlock id={metric.id} metric={metric} />}
           {demoMode && <DemoKpiDetails id={metric.id} thresholds={thresholds} />}
         </article>)}</div>}
       {reports.some(report => report.k1) && <ExperiencePanels reports={reports} />}
+      <AlzheimerBreakdownSection
+        breakdowns={breakdowns}
+        loading={levelBreakdown.loading}
+        error={levelBreakdown.error}
+        thresholds={thresholds}
+        activeLevel={applied.nivel}
+        availableKpis={availableKpis}
+        onSelectLevel={applyAlzheimerLevel}
+      />
       <section className="method-panel"><div><strong>Cómo leer los indicadores</strong>
         <p>Los colores siguen {hasCustomThresholds ? 'los umbrales configurados en Configuración (con referencia a los niveles del documento).' : 'los umbrales orientativos del informe (Sección 3.3).'} Los resultados describen datos de prueba.</p>
         {reports[0].k2 && <p>K2 y K3 comparan el primer basal válido con el último seguimiento válido del periodo. K5 toma el último MMSE válido dentro de las fechas seleccionadas.</p>}

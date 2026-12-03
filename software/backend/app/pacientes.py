@@ -15,6 +15,7 @@ from .db import (
     DB_ERRORS, READ_ONLY, TRANSIENT_SQL_STATES, DatabaseConnectionError, connection, fetch_all, fetch_one, has_table,
     sqlstate, table_columns, write_connection,
 )
+from .indicadores import AlzheimerLevel
 from .patient_directory import PATIENT_FIELDS, patient_directory
 
 
@@ -123,6 +124,7 @@ def list_patients(
     background_tasks: BackgroundTasks,
     escenario: Scenario = "HIBRIDO",
     buscar: str = Query(default="", max_length=60),
+    nivel: AlzheimerLevel = Query(default="TODOS"),
     pagina: int = Query(default=1, ge=1, le=10_000),
 ):
     require_patient_access(user)
@@ -134,7 +136,7 @@ def list_patients(
             raise HTTPException(status_code=503, detail="El directorio aún no pudo cargar los pacientes desde SQL Server")
         if patient_directory.needs_refresh():
             background_tasks.add_task(patient_directory.refresh)
-        matches = snapshot.matching(escenario, prefix)
+        matches = snapshot.matching(escenario, prefix, nivel)
         return page_result(matches[offset:offset + PATIENT_PAGE_SIZE], pagina, len(matches),
                            snapshot.loaded_at, monotonic() >= snapshot.refresh_at)
 
@@ -181,7 +183,10 @@ def get_patient(patient_id: int, user: AuthenticatedUser):
             clinical = None
             preferences = None
             medications = []
+            alzheimer_profile = None
             if user.permisos.registrar_perfil_clinico:
+                from .formularios import read_alzheimer_profile
+                alzheimer_profile = read_alzheimer_profile(conn, patient_id)
                 visit_fields = (
                     "antecedentes_fr01", "tabaquismo_fr01", "gold_msi_fr01", "antipsicoticos_fr01",
                     "antidepresivos_fr01", "ansioliticos_fr01",
@@ -224,7 +229,13 @@ def get_patient(patient_id: int, user: AuthenticatedUser):
                 """, (patient_id,))
     except DB_ERRORS as exc:
         raise HTTPException(status_code=503, detail="No se pudo consultar la ficha del paciente") from exc
-    return {"paciente": patient, "perfil_clinico": clinical, "medicamentos": medications, "preferencias": preferences}
+    return {
+        "paciente": patient,
+        "perfil_clinico": clinical,
+        "perfil_alzheimer": alzheimer_profile,
+        "medicamentos": medications,
+        "preferencias": preferences,
+    }
 
 
 @router.post("", status_code=201)

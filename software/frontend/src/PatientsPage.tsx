@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Brain } from 'lucide-react'
 import { usePageAIContext } from './AppContext'
 import { useSession } from './Auth'
+import { ALZHEIMER_LEVELS, getAlzheimerLevelInfo } from './metadata'
+import type { AlzheimerLevel } from './metadata'
 import { formBoolean, formValue, localToday, readOperation, scenarioLabels, useOperationQuery } from './operations'
 import type { Scenario } from './operations'
 
@@ -12,6 +15,25 @@ type Patient = {
   sexo: string | null
   fecha_ingreso_programa: string
   fecha_salida_programa: string | null
+  nivel_alzheimer_codigo?: string
+  nivel_alzheimer_etiqueta?: string
+}
+
+type AlzheimerProfile = {
+  nivel_codigo: string
+  nivel_etiqueta: string
+  cdr_inicial: string | null
+  cdr_inicial_etiqueta: string
+  cdr_ultimo: string | null
+  cdr_ultimo_etiqueta: string
+  total_mediciones_cdr: number
+  evolucion_cdr: 'ESTABLE' | 'PROGRESION' | 'MEJORA' | 'UNICA_MEDICION' | 'SIN_DATOS'
+  criterio_inclusion_cdr: boolean
+  estado_cognitivo: string | null
+  tiene_diagnostico_alzheimer: boolean | null
+  papel_alzheimer_en_diagnostico: string | null
+  mmse_ultimo: number | null
+  mmse_categoria: string | null
 }
 
 type Clinical = {
@@ -38,7 +60,13 @@ type Preferences = {
   observaciones: string | null
 }
 
-type PatientDetail = { paciente: Patient; perfil_clinico: Clinical | null; medicamentos: string[]; preferencias: Preferences | null }
+type PatientDetail = {
+  paciente: Patient
+  perfil_clinico: Clinical | null
+  perfil_alzheimer?: AlzheimerProfile | null
+  medicamentos: string[]
+  preferencias: Preferences | null
+}
 type PatientPage = {
   pacientes: Patient[]; pagina: number; tamano_pagina: number; total: number; total_paginas: number; hay_mas: boolean
   consultado_utc: string | null; datos_desactualizados: boolean
@@ -75,6 +103,7 @@ export default function PatientsPage() {
   const canSaveClinical = canViewClinical && !user.solo_lectura
   const canSavePreferences = canViewPreferences && !user.solo_lectura
   const [scenario, setScenario] = useState<Scenario>('HIBRIDO')
+  const [levelFilter, setLevelFilter] = useState<AlzheimerLevel>('TODOS')
   const [search, setSearch] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -85,7 +114,7 @@ export default function PatientsPage() {
   const [error, setError] = useState('')
   const results = useRef<HTMLDivElement>(null)
   const searching = search.trim() !== appliedSearch
-  const params = new URLSearchParams({ escenario: scenario, buscar: appliedSearch, pagina: String(page) })
+  const params = new URLSearchParams({ escenario: scenario, buscar: appliedSearch, nivel: levelFilter, pagina: String(page) })
   const list = useOperationQuery<PatientPage>(`/api/pacientes?${params}`)
   const detail = useOperationQuery<PatientDetail>(selected === null || creating ? null : `/api/pacientes/${selected}`)
 
@@ -100,7 +129,7 @@ export default function PatientsPage() {
 
   useEffect(() => {
     if (results.current) results.current.scrollTop = 0
-  }, [scenario, appliedSearch, page])
+  }, [scenario, levelFilter, appliedSearch, page])
 
   async function save(path: string, method: 'POST' | 'PUT', body: object, message: string) {
     if (saving) return
@@ -150,6 +179,7 @@ export default function PatientsPage() {
 
   const patient = detail.data?.paciente
   const clinical = detail.data?.perfil_clinico
+  const alzheimer = detail.data?.perfil_alzheimer
   const medications = detail.data?.medicamentos ?? []
   const preferences = detail.data?.preferencias
   const pageData = list.data
@@ -193,6 +223,9 @@ export default function PatientsPage() {
         <label>Escenario<select disabled={saving} value={scenario} onChange={event => { setScenario(event.target.value as Scenario); setAppliedSearch(search.trim()); setPage(1); setSelected(null) }}>
           <option value="HIBRIDO">Híbrido</option><option value="SINTETICO_IA">Sintético IA</option>
         </select></label>
+        <label>Nivel de Alzheimer (CDR)<select disabled={saving} value={levelFilter} onChange={event => { setLevelFilter(event.target.value as AlzheimerLevel); setPage(1); setSelected(null) }}>
+          {ALZHEIMER_LEVELS.map(lvl => <option key={lvl.code} value={lvl.code}>{lvl.label}</option>)}
+        </select></label>
         <label>Buscar por código<input disabled={saving} value={search} maxLength={60} onChange={event => setSearch(event.target.value)} /></label>
         {list.error && <p className="operation-error" role="alert">{list.error} <button className="operation-text" onClick={list.refresh}>Reintentar</button></p>}
         {pageData?.datos_desactualizados && <p className="operation-help" role="status">Mostrando la última lectura disponible de SQL Server.</p>}
@@ -207,11 +240,18 @@ export default function PatientsPage() {
         </nav>
         {!searching && pageData?.total === 0 && <p className="operation-help">No hay pacientes que coincidan con la búsqueda.</p>}
         <div className="operation-result-list patient-results" ref={results}>
-          {list.data?.pacientes.map(row => <button type="button" key={row.id_paciente} className="operation-result"
-            aria-pressed={selected === row.id_paciente && !creating} disabled={saving || searching}
-            onClick={() => { setSelected(row.id_paciente); setCreating(false); setError(''); setNotice('') }}>
-            <strong>{row.codigo_paciente}</strong><small>{row.fecha_ingreso_programa}</small>
-          </button>)}
+          {list.data?.pacientes.map(row => {
+            const lvl = getAlzheimerLevelInfo(row.nivel_alzheimer_codigo)
+            return <button type="button" key={row.id_paciente} className="operation-result"
+              aria-pressed={selected === row.id_paciente && !creating} disabled={saving || searching}
+              onClick={() => { setSelected(row.id_paciente); setCreating(false); setError(''); setNotice('') }}>
+              <strong>{row.codigo_paciente}</strong>
+              <small style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
+                <span>{row.fecha_ingreso_programa}</span>
+                {row.nivel_alzheimer_codigo && <span className={'alzheimer-pill ' + lvl.tone}>{lvl.shortLabel}</span>}
+              </small>
+            </button>
+          })}
         </div>
       </section>
       <div className="operation-stack">
@@ -245,6 +285,20 @@ export default function PatientsPage() {
               <div><dt>Sexo registrado</dt><dd>{patient.sexo?.toLowerCase().replaceAll('_', ' ') ?? '—'}</dd></div>
             </dl>}
           </section>
+          {alzheimer && <section className="panel operation-stack">
+            <div className="alzheimer-profile-head">
+              <strong><Brain size={16} /> Nivel de Alzheimer y estadio clínico</strong>
+              <span className={'alzheimer-pill ' + getAlzheimerLevelInfo(alzheimer.cdr_ultimo ?? alzheimer.cdr_inicial).tone}>
+                {getAlzheimerLevelInfo(alzheimer.cdr_ultimo ?? alzheimer.cdr_inicial).label}
+              </span>
+            </div>
+            <dl className="operation-summary">
+              <div><dt>CDR inicial</dt><dd>{alzheimer.cdr_inicial_etiqueta}</dd></div>
+              <div><dt>CDR más reciente</dt><dd>{alzheimer.cdr_ultimo_etiqueta} ({alzheimer.total_mediciones_cdr} eval.)</dd></div>
+              <div><dt>Etapa cognitiva</dt><dd>{alzheimer.estado_cognitivo?.toLowerCase().replaceAll('_', ' ') ?? '—'}</dd></div>
+              <div><dt>Último MMSE válido</dt><dd>{alzheimer.mmse_ultimo == null ? '—' : `${alzheimer.mmse_ultimo} / 30 (${alzheimer.mmse_categoria})`}</dd></div>
+            </dl>
+          </section>}
           {canViewClinical && user.solo_lectura && <section className="panel operation-stack">
             <h2>Perfil clínico</h2>
             {clinical ? <dl className="operation-summary">

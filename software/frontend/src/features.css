@@ -115,11 +115,194 @@
 }
 
 .kpi-formula-expr {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #163347;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.kpi-formula-calc {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #eaf5f3;
+  border: 1px solid #cce7e2;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11px;
-  color: #163347;
-  line-height: 1.45;
-  word-break: break-word;
+  font-weight: 700;
+  color: #0e5c53;
+}
+
+.kpi-measures-list {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.kpi-measure-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid #dde7ec;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 11px;
+  color: #465f72;
+}
+
+.kpi-measure-row .measure-role {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-right: 6px;
+  background: #eef4f7;
+  color: #456175;
+}
+
+.kpi-measure-row .measure-role.num { background: #e3f7f4; color: #0b6f64; }
+.kpi-measure-row .measure-role.den { background: #eef1fb; color: #433a8a; }
+
+.kpi-measure-row strong {
+  color: #183448;
+  font-weight: 800;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Alzheimer stage badges & clinical profile card */
+.alzheimer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.alzheimer-pill.mild { background: #e6f6f3; color: #0f6f64; border-color: #bee7df; }
+.alzheimer-pill.moderate { background: #fff3d6; color: #855200; border-color: #f0d797; }
+.alzheimer-pill.severe { background: #fceae8; color: #963b37; border-color: #f2c4bf; }
+.alzheimer-pill.none { background: #eef4f7; color: #365064; border-color: #d6e2e8; }
+.alzheimer-pill.neutral { background: #f2f5f7; color: #5b7080; border-color: #dfe6eb; }
+
+.alzheimer-profile-card {
+  background: #f5fbfa;
+  border: 1px solid #d1eae5;
+  border-radius: 10px;
+  padding: 13px 15px;
+  display: grid;
+  gap: 10px;
+}
+
+.alzheimer-profile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.alzheimer-profile-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 800 13px Manrope, sans-serif;
+  color: #12564e;
+}
+
+.alzheimer-section {
+  margin-top: 22px;
+  display: grid;
+  gap: 14px;
+}
+
+.alzheimer-chart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.alzheimer-metric-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.alzheimer-metric-btn {
+  border: 1px solid #d9e4ea;
+  background: #f6f9fb;
+  color: #3b5568;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.alzheimer-metric-btn.active {
+  background: #13a899;
+  border-color: #13a899;
+  color: #fff;
+}
+
+.alzheimer-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.alzheimer-table th,
+.alzheimer-table td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid #e9eef1;
+  vertical-align: middle;
+}
+
+.alzheimer-table thead th {
+  background: #f4f8fa;
+  color: #465e71;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.alzheimer-table tr.highlighted-level {
+  background: #f0faf8;
+}
+
+.alzheimer-cell-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.indicators .indicator-filters-extended {
+  grid-template-columns: 1.05fr 1.05fr 1.2fr 0.9fr 0.9fr auto;
+  margin-top: 0;
+}
+
+@media (max-width: 1200px) {
+  .indicators .indicator-filters-extended {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .indicators .indicator-filters-extended {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .kpi-measures-grid {
