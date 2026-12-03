@@ -4,14 +4,15 @@ Datamart dimensional de los cinco análisis de la sección 3.7 de la hoja maestr
 
 ## 1. Cómo ejecutarlo
 
-Todos los scripts están en `scripts/` y se corren con `sqlcmd -S localhost -E -C -f 65001`. El ejecutor `Datamart_Ejecutar.ps1` los lanza en orden.
+Todos los scripts están en `scripts/` y se corren con `sqlcmd -S localhost -E -C -f 65001` (o `-Servidor` personalizado). El ejecutor `Datamart_Ejecutar.ps1` los lanza en orden.
 
 | Script | Qué hace |
 | --- | --- |
-| `Datamart_01_Definicion.sql` | Crea la base si no existe y **borra y vuelve a crear** las 11 tablas (6 dimensiones y 5 hechos) con sus claves. |
+| `Datamart_01_Definicion.sql` | Crea la base si no existe y **borra y vuelve a crear** las 14 tablas (6 dimensiones, 5 hechos dimensionales y 3 hechos de apoyo para filtros dinámicos de la app web) con sus claves. |
 | `Datamart_02_Dimensiones.sql` | Vistas `v_datos…` y `MERGE` de las seis dimensiones, más las vistas auxiliares `v_aux_…`. |
-| `Datamart_03` a `07` | Vista `v_datos…` y `MERGE` de cada hecho. |
-| `Datamart_08_Verificacion.sql` | Solo lectura: conteos, los 7 KPI frente al OLTP, K7 por turno, conservación del reparto y cortes. |
+| `Datamart_03` a `07` | Vista `v_datos…` y `MERGE` de cada hecho dimensional (en `04`, K4 unificado en segundos efectivos `>= 1800` s y `MERGE` con actualización de cambios). |
+| `Datamart_07b_HechosIndicadores.sql` | Vistas `v_datos…` y `MERGE` idempotente de `HechoRespuestaDiaria`, `HechoTurnoDiario` y `HechoPuntajeValido` (usados por `software/` para recalcular K1–K7 en rangos de fechas dinámicos y alcance por responsable). |
+| `Datamart_08_Verificacion.sql` | Solo lectura: conteos, los 7 KPI frente al OLTP, K7 por turno, conservación del reparto, cortes y reconciliación de los hechos de `07b`. |
 | `Datamart_Ejecutar.ps1` | `-Redefinir` ejecuta antes el 01; `-Verificar` ejecuta al final el 08. |
 
 ```powershell
@@ -48,13 +49,15 @@ Prefijos `Dim` y `Hecho`; nombres en CamelCase. Clave autogenerada de cada dimen
 | `HechoEvaluacionCognitiva` | Un MMSE por paciente y visita clínica, repartido entre las actividades de las sesiones acumuladas | `KeyPaciente, KeyTiempo, KeyIntervencion` | 289 455 |
 | `HechoAgitacionPorTurno` | Un paciente por turno, repartido entre las unidades de exposición de su trimestre | `KeyPaciente, KeyTiempo, KeyTurno, KeyCuidador, KeyMusica, KeyIntervencion` | 6 110 984 |
 
+Además, `Datamart_07b_HechosIndicadores.sql` mantiene tres hechos de apoyo para la aplicación web (`software/`), que permiten recalcular los indicadores cuando el usuario elige subperiodos arbitrarios o consulta bajo alcance `PROPIOS`: `HechoRespuestaDiaria` (K1 y K6), `HechoTurnoDiario` (K7) y `HechoPuntajeValido` (K2, K3 y K5).
+
 ### 4.1 Medidas y fórmula de cada indicador
 
 | KPI | Hecho | Fórmula con el datamart | Valor |
 | --- | --- | --- | ---: |
 | K1 Respuesta emocional positiva | `HechoSesiones` | `100 · SUM(ParticipacionesPositivas) ÷ SUM(ParticipacionesValoradas)` | 60,26 % |
 | K6 Tiempo de respuesta emocional | `HechoSesiones` | `SUM(MinutosHastaPrimeraRespuesta) ÷ SUM(SesionesConRespuesta)` | 2,66 min |
-| K4 Adherencia | `HechoAdherencia` | `100 · SUM(PacientesQueCumplenDosis) ÷ SUM(PacientesEnIntervencion)` | 9,06 % |
+| K4 Adherencia | `HechoAdherencia` | `100 · SUM(PacientesQueCumplenDosis) ÷ SUM(PacientesEnIntervencion)` (≥ 3 sesiones y ≥ 1 800 s) | 9,07 % |
 | K2 Reducción de agitación (CMAI) | `HechoEvaluacionCmaiCsdd` | `SUM(ReduccionCmai) ÷ SUM(ParesValidosCmai)` | 6,77 pts |
 | K3 Reducción de depresión (CSDD) | `HechoEvaluacionCmaiCsdd` | `SUM(ReduccionCsdd) ÷ SUM(ParesValidosCsdd)` | 4,81 pts |
 | K5 MMSE promedio | `HechoEvaluacionCognitiva` | `SUM(PuntajeUltimoMmse) ÷ SUM(PacientesUltimoMmse)` | 20,01 pts |

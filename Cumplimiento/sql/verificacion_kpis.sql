@@ -23,7 +23,8 @@ IF OBJECT_ID('tempdb..#ses') IS NOT NULL DROP TABLE #ses;
 -- Participaciones realizadas (no ausentes) con su sesión
 SELECT p.id_participacion_sesion, p.id_paciente, s.id_sesion_musical, CAST(s.fecha_hora_inicio_sesion AS date) fecha,
        s.tipo_actividad, s.modalidad_sesion, s.id_responsable, s.id_lista_reproduccion,
-       DATEDIFF(minute, ISNULL(p.fecha_hora_ingreso_paciente, s.fecha_hora_inicio_sesion), ISNULL(p.fecha_hora_salida_paciente, s.fecha_hora_fin_sesion)) minutos,
+       COALESCE(DATEDIFF(second, ISNULL(p.fecha_hora_ingreso_paciente, s.fecha_hora_inicio_sesion), ISNULL(p.fecha_hora_salida_paciente, s.fecha_hora_fin_sesion)), 0) segundos,
+       COALESCE(DATEDIFF(second, ISNULL(p.fecha_hora_ingreso_paciente, s.fecha_hora_inicio_sesion), ISNULL(p.fecha_hora_salida_paciente, s.fecha_hora_fin_sesion)), 0) / 60.0 minutos,
        p.experiencia_sesion, p.estado_respuesta_positiva, p.minutos_hasta_primera_respuesta
 INTO #ses FROM participacion_sesion p JOIN sesion_musical s ON s.id_sesion_musical=p.id_sesion_musical WHERE p.estado_participacion<>'AUSENTE';
 CREATE CLUSTERED INDEX ix_ses ON #ses(id_paciente, fecha);
@@ -72,18 +73,18 @@ SELECT 'K3 por año del seguimiento (Tiempo)' corte, YEAR(fl) valor, COUNT(*) pa
 
 /* ======================= K4 · Tasa de adherencia a la intervención (definición adoptada: opción C) =======================
    «En intervención» en una semana = semana ISO comprendida entre la semana de la primera sesión y la de la última sesión del paciente.
-   Dosis = más de 2 sesiones y ≥30 minutos acumulados en la semana.
+   Dosis = al menos 3 sesiones y >=1800 segundos (30 minutos efectivos) acumulados en la semana.
    Intervención y Cuidador de una semana sin sesión = los de la sesión más reciente del paciente. */
 PRINT '--- K4 (opción C)';
 IF OBJECT_ID('tempdb..#sem') IS NOT NULL DROP TABLE #sem;
-SELECT id_paciente, DATEADD(day, -(DATEPART(weekday, fecha)+5)%7, fecha) lunes, COUNT(*) ses, SUM(minutos) mins
+SELECT id_paciente, DATEADD(day, -(DATEPART(weekday, fecha)+5)%7, fecha) lunes, COUNT(*) ses, SUM(segundos) segs
 INTO #sem FROM #ses GROUP BY id_paciente, DATEADD(day, -(DATEPART(weekday, fecha)+5)%7, fecha);
 IF OBJECT_ID('tempdb..#k4') IS NOT NULL DROP TABLE #k4;
 WITH lim AS (SELECT id_paciente, MIN(lunes) mn, MAX(lunes) mx FROM #sem GROUP BY id_paciente),
      n AS (SELECT TOP (160) ROW_NUMBER() OVER (ORDER BY (SELECT 1))-1 k FROM sys.all_objects),
      c AS (SELECT l.id_paciente, DATEADD(week, n.k, l.mn) lunes FROM lim l JOIN n ON DATEADD(week, n.k, l.mn) <= l.mx)
-SELECT c.id_paciente, c.lunes, ISNULL(s.ses,0) ses, ISNULL(s.mins,0) mins,
-       CASE WHEN ISNULL(s.ses,0)>2 AND ISNULL(s.mins,0)>=30 THEN 1 ELSE 0 END cumple
+SELECT c.id_paciente, c.lunes, ISNULL(s.ses,0) ses, ISNULL(s.segs,0) segs,
+       CASE WHEN ISNULL(s.ses,0)>=3 AND ISNULL(s.segs,0)>=1800 THEN 1 ELSE 0 END cumple
 INTO #k4 FROM c LEFT JOIN #sem s ON s.id_paciente=c.id_paciente AND s.lunes=c.lunes;
 CREATE CLUSTERED INDEX ix_k4 ON #k4(id_paciente, lunes);
 
@@ -100,7 +101,7 @@ SELECT 'K4 por actividad de la sesión más reciente (Intervención)' corte, tip
 SELECT 'K4 por modalidad de la sesión más reciente (Intervención)' corte, modalidad_sesion valor, COUNT(*) paciente_semana, 100.0*SUM(cumple)/COUNT(*) k4_pct FROM #k4a GROUP BY modalidad_sesion;
 SELECT 'K4 por cargo del responsable de la sesión más reciente (Cuidador)' corte, u.cargo_operativo valor, COUNT(*) paciente_semana, 100.0*SUM(a.cumple)/COUNT(*) k4_pct FROM #k4a a JOIN usuario_sistema u ON u.id_usuario_sistema=a.id_responsable GROUP BY u.cargo_operativo;
 -- Referencia: los otros denominadores que se descartaron
-SELECT 'K4 denominador B (descartado): solo semanas con sesión' corte, COUNT(*) paciente_semana, SUM(CASE WHEN ses>2 AND mins>=30 THEN 1 ELSE 0 END) cumplen, 100.0*SUM(CASE WHEN ses>2 AND mins>=30 THEN 1 ELSE 0 END)/COUNT(*) k4_pct FROM #sem;
+SELECT 'K4 denominador B (descartado): solo semanas con sesión' corte, COUNT(*) paciente_semana, SUM(CASE WHEN ses>=3 AND segs>=1800 THEN 1 ELSE 0 END) cumplen, 100.0*SUM(CASE WHEN ses>=3 AND segs>=1800 THEN 1 ELSE 0 END)/COUNT(*) k4_pct FROM #sem;
 
 /* ======================= K5 · Puntaje cognitivo promedio (MMSE) ======================= */
 PRINT '--- K5';

@@ -29,7 +29,7 @@ FROM (
            'pares válidos: ' + CAST(CAST(ROUND(SUM(ParesValidosCmai), 0) AS int) AS varchar(20)) FROM dbo.HechoEvaluacionCmaiCsdd
     UNION ALL SELECT 'K3 Reducción promedio de síntomas depresivos CSDD (puntos)', SUM(ReduccionCsdd) / SUM(ParesValidosCsdd), 4.808981,
            'pares válidos: ' + CAST(CAST(ROUND(SUM(ParesValidosCsdd), 0) AS int) AS varchar(20)) FROM dbo.HechoEvaluacionCmaiCsdd
-    UNION ALL SELECT 'K4 Tasa de adherencia a la intervención (%)', 100.0 * SUM(PacientesQueCumplenDosis) / SUM(PacientesEnIntervencion), 9.060810,
+    UNION ALL SELECT 'K4 Tasa de adherencia a la intervención (%)', 100.0 * SUM(PacientesQueCumplenDosis) / SUM(PacientesEnIntervencion), 9.070241,
            'paciente-semanas en intervención: ' + CAST(SUM(PacientesEnIntervencion) AS varchar(20)) FROM dbo.HechoAdherencia
     UNION ALL SELECT 'K5 Puntaje cognitivo promedio MMSE (puntos)', SUM(PuntajeUltimoMmse) / SUM(PacientesUltimoMmse), 20.006148,
            'pacientes con MMSE válido: ' + CAST(CAST(ROUND(SUM(PacientesUltimoMmse), 0) AS int) AS varchar(20)) FROM dbo.HechoEvaluacionCognitiva
@@ -101,3 +101,71 @@ SELECT 'K7 por modalidad (tasa inicial − reciente, con sumas)', ISNULL(di.Moda
        CAST(SUM(h.EpisodiosTrimestreInicial) / NULLIF(SUM(h.TurnosTrimestreInicial), 0) - SUM(h.EpisodiosTrimestreReciente) / NULLIF(SUM(h.TurnosTrimestreReciente), 0) AS decimal(10,4))
 FROM dbo.HechoAgitacionPorTurno h JOIN dbo.DimIntervencion di ON di.KeyIntervencion = h.KeyIntervencion
 GROUP BY ROLLUP (di.Modalidad);
+
+PRINT '--- 6. Reconciliación de hechos de la aplicación web (07b) frente al Datamart oficial';
+SELECT kpi, valor_app = CAST(valor AS decimal(12,4)), valor_esperado = CAST(esperado AS decimal(12,4)),
+       coincide = CASE WHEN ABS(valor - esperado) < 0.0005 THEN 'Sí' ELSE 'NO' END
+FROM (
+    SELECT 'K1 (HechoRespuestaDiaria)' AS kpi,
+           100.0 * SUM(Positivas) / NULLIF(SUM(Positivas + Neutras + Negativas), 0) AS valor, 60.262769 AS esperado
+    FROM dbo.HechoRespuestaDiaria
+    UNION ALL
+    SELECT 'K6 (HechoRespuestaDiaria)',
+           SUM(MinutosRespuesta) / NULLIF(SUM(ConRespuesta), 0), 2.664974
+    FROM dbo.HechoRespuestaDiaria
+    UNION ALL
+    SELECT 'K2 (HechoPuntajeValido)',
+           AVG(b.Puntaje - s.Puntaje), 6.772932
+    FROM (
+        SELECT KeyPaciente, FechaHora, Puntaje,
+               ROW_NUMBER() OVER (PARTITION BY KeyPaciente ORDER BY FechaHora DESC, IdEvaluacion DESC) rn
+        FROM dbo.HechoPuntajeValido WHERE Instrumento = 'CMAI' AND Momento = 'SEGUIMIENTO'
+    ) s
+    CROSS APPLY (
+        SELECT TOP (1) Puntaje FROM dbo.HechoPuntajeValido h
+        WHERE h.KeyPaciente = s.KeyPaciente AND h.Instrumento = 'CMAI' AND h.Momento = 'INICIAL' AND h.FechaHora < s.FechaHora
+        ORDER BY h.FechaHora, h.IdEvaluacion
+    ) b
+    WHERE s.rn = 1
+    UNION ALL
+    SELECT 'K3 (HechoPuntajeValido)',
+           AVG(b.Puntaje - s.Puntaje), 4.808981
+    FROM (
+        SELECT KeyPaciente, FechaHora, Puntaje,
+               ROW_NUMBER() OVER (PARTITION BY KeyPaciente ORDER BY FechaHora DESC, IdEvaluacion DESC) rn
+        FROM dbo.HechoPuntajeValido WHERE Instrumento = 'CSDD' AND Momento = 'SEGUIMIENTO'
+    ) s
+    CROSS APPLY (
+        SELECT TOP (1) Puntaje FROM dbo.HechoPuntajeValido h
+        WHERE h.KeyPaciente = s.KeyPaciente AND h.Instrumento = 'CSDD' AND h.Momento = 'INICIAL' AND h.FechaHora < s.FechaHora
+        ORDER BY h.FechaHora, h.IdEvaluacion
+    ) b
+    WHERE s.rn = 1
+    UNION ALL
+    SELECT 'K5 (HechoPuntajeValido)',
+           AVG(Puntaje), 20.006148
+    FROM (
+        SELECT Puntaje, ROW_NUMBER() OVER (PARTITION BY KeyPaciente ORDER BY FechaHora DESC, IdEvaluacion DESC) rn
+        FROM dbo.HechoPuntajeValido WHERE Instrumento = 'MMSE'
+    ) m
+    WHERE m.rn = 1
+    UNION ALL
+    SELECT 'K7 (HechoTurnoDiario)',
+           AVG(inicial - reciente), 1.330011
+    FROM (
+        SELECT KeyPaciente,
+               MAX(CASE WHEN trimestre = primero THEN tasa END) inicial,
+               MAX(CASE WHEN trimestre = ultimo  THEN tasa END) reciente
+        FROM (
+            SELECT h.KeyPaciente,
+                   DATETRUNC(quarter, t.idTiempo) trimestre,
+                   CAST(SUM(h.Episodios) AS decimal(19,9)) / SUM(h.TurnosValidos) tasa,
+                   MIN(DATETRUNC(quarter, t.idTiempo)) OVER (PARTITION BY h.KeyPaciente) primero,
+                   MAX(DATETRUNC(quarter, t.idTiempo)) OVER (PARTITION BY h.KeyPaciente) ultimo
+            FROM dbo.HechoTurnoDiario h JOIN dbo.DimTiempo t ON t.KeyTiempo = h.KeyTiempo
+            GROUP BY h.KeyPaciente, DATETRUNC(quarter, t.idTiempo)
+        ) e
+        WHERE primero <> ultimo AND trimestre IN (primero, ultimo)
+        GROUP BY KeyPaciente
+    ) t
+) app;

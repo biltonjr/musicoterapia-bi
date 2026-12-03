@@ -1,27 +1,46 @@
 ﻿/* ============================================================================
    BD_MUSICOTERAPIA_ALZHEIMER (OLTP) · 01 · Definición de la base de datos
    ----------------------------------------------------------------------------
-   Crea la base transaccional del proyecto con sus 30 tablas, claves primarias,
-   claves foráneas, valores por defecto, restricciones CHECK y UNIQUE e índices, tal
-   como están hoy en el OLTP (incluye los cambios D-23 de restricciones e índices y
-   D-25 de trazabilidad). No inserta datos.
+   Crea las 30 tablas del esquema transaccional del proyecto con sus claves
+   primarias, claves foráneas, valores por defecto, restricciones CHECK y
+   UNIQUE e índices (incluye D-23 de restricciones/índices y D-25 de
+   trazabilidad). No inserta datos.
 
-   · Si la base no existe, la crea (intercalación Modern_Spanish_CI_AS, modelo de
-     recuperación SIMPLE). Si ya existe, la usa.
-   · No borra nada. Si la base ya tiene el esquema (la tabla paciente existe), no
-     ejecuta nada y lo avisa; para redefinirla hay que eliminar antes la base
-     (DROP DATABASE BD_Musicoterapia_Alzheimer).
-   · Las tablas están en orden de dependencia (las referenciadas primero), de modo
-     que ese mismo orden sirve para cargar los datos.
-   · Las claves primarias de todas las tablas, salvo rol_permiso (clave compuesta),
-     son IDENTITY: al cargar datos con ids propios hay que permitir la inserción de
-     identidad (IDENTITY_INSERT).
+   Compatibilidad: SQL Server local (2022/2025/Express) y Azure SQL Database.
+   · No incluye USE ni CREATE DATABASE para poder ejecutarse sin cambios tanto
+     en SQL Server local como en Azure SQL Database (donde USE entre bases no
+     está permitido).
+   · Protegido contra ejecución accidental en bases del sistema (master, model,
+     msdb, tempdb): aborta con error y activa NOEXEC antes de crear tablas.
+   · No borra nada. Si la base destino ya tiene el esquema (dbo.paciente
+     existe), no ejecuta nada y lo avisa.
+   · Las tablas están en orden de dependencia (las referenciadas primero).
+   · Todas las claves primarias, salvo rol_permiso (clave compuesta), son
+     IDENTITY: al cargar datos con ids propios usar IDENTITY_INSERT.
    · No incluye el diagrama de SSMS (tabla sysdiagrams y sus procedimientos).
-   Ejecutar:  sqlcmd -S localhost -E -C -b -f 65001 -i OLTP_01_Definicion.sql
+
+   Ejecución en SQL Server local:
+     1) Crear la base si aún no existe:
+        sqlcmd -S localhost -E -C -b -Q "IF DB_ID(N'BD_Musicoterapia_Alzheimer') IS NULL BEGIN CREATE DATABASE [BD_Musicoterapia_Alzheimer] COLLATE Modern_Spanish_CI_AS; ALTER DATABASE [BD_Musicoterapia_Alzheimer] SET RECOVERY SIMPLE; END"
+     2) Ejecutar el esquema sobre esa base:
+        sqlcmd -S localhost -E -C -b -f 65001 -d BD_Musicoterapia_Alzheimer -i OLTP_01_Definicion.sql
+
+   Ejecución en Azure SQL Database (con la base ya creada en Azure):
+     sqlcmd -S <servidor>.database.windows.net -d <base_destino> -U <usuario> -P <clave> -N -b -f 65001 -i OLTP_01_Definicion.sql
    ============================================================================ */
+DECLARE @db_actual sysname = DB_NAME();
+IF @db_actual IN (N'master', N'model', N'msdb', N'tempdb')
+BEGIN
+    RAISERROR(
+        N'No ejecutes OLTP_01_Definicion.sql sobre la base del sistema "%s". En SQL Server local selecciona la base destino (-d BD_Musicoterapia_Alzheimer); en Azure SQL conéctate directamente a la base destino.',
+        16, 1, @db_actual
+    );
+    SET NOEXEC ON;
+END
+GO
 IF OBJECT_ID(N'dbo.paciente', N'U') IS NOT NULL
 BEGIN
-    PRINT N'La base ya tiene las tablas del OLTP: no se ejecuta nada. Para redefinirla, elimina la base (DROP DATABASE BD_Musicoterapia_Alzheimer) y vuelve a ejecutar este script.';
+    PRINT N'La base ya tiene las tablas del OLTP: no se ejecuta nada. Para redefinirla, elimina o recrea la base destino y vuelve a ejecutar este script.';
     SET NOEXEC ON;
 END
 GO

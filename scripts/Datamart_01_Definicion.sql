@@ -19,9 +19,11 @@
      No hay tablas puente.
    · Nombres en CamelCase.
 
-   ATENCIÓN: este script BORRA y vuelve a crear las tablas del datamart. Después
-   hay que ejecutar los scripts de migración (02 a 07). Los de migración sí se
-   pueden ejecutar n veces: solo agregan lo nuevo.
+   ATENCIÓN: este script BORRA y vuelve a crear las tablas del datamart
+   (6 dimensiones, 5 hechos dimensionales y 3 hechos de apoyo para consultas
+   por rango dinámico en la aplicación web). Después hay que ejecutar los
+   scripts de migración (02 a 07b). Los de migración sí se pueden ejecutar n
+   veces de forma idempotente.
    ============================================================================ */
 USE [master];
 GO
@@ -41,6 +43,11 @@ DROP TABLE IF EXISTS dbo.PuenteEvaluacionCognitivaIntervencion;
 DROP TABLE IF EXISTS dbo.PuenteEvaluacionCmaiCsddCuidador;
 DROP TABLE IF EXISTS dbo.PuenteEvaluacionCmaiCsddIntervencion;
 DROP TABLE IF EXISTS dbo.PuenteEvaluacionCmaiCsddMusica;
+-- Tabla obsoleta de la migración 004 y hechos de apoyo para filtros dinámicos (integrados desde 005).
+DROP TABLE IF EXISTS dbo.HechoComposicionExperiencia;
+DROP TABLE IF EXISTS dbo.HechoPuntajeValido;
+DROP TABLE IF EXISTS dbo.HechoTurnoDiario;
+DROP TABLE IF EXISTS dbo.HechoRespuestaDiaria;
 DROP TABLE IF EXISTS dbo.HechoAgitacionPorTurno;
 DROP TABLE IF EXISTS dbo.HechoEvaluacionCognitiva;
 DROP TABLE IF EXISTS dbo.HechoEvaluacionCmaiCsdd;
@@ -265,6 +272,54 @@ CREATE TABLE dbo.HechoAgitacionPorTurno (
     CONSTRAINT FK_HechoAgitacionPorTurno_Cuidador     FOREIGN KEY (KeyCuidador)     REFERENCES dbo.DimCuidador (KeyCuidador),
     CONSTRAINT FK_HechoAgitacionPorTurno_Musica       FOREIGN KEY (KeyMusica)       REFERENCES dbo.DimMusica (KeyMusica),
     CONSTRAINT FK_HechoAgitacionPorTurno_Intervencion FOREIGN KEY (KeyIntervencion) REFERENCES dbo.DimIntervencion (KeyIntervencion)
+);
+GO
+
+/* ======= HECHOS DE APOYO PARA CONSULTAS POR PERIODO DINÁMICO (APP BI) ======= */
+
+-- Agregado diario por paciente y responsable para K1 (positivas/neutras/negativas) y K6 (latencia y sin respuesta).
+CREATE TABLE dbo.HechoRespuestaDiaria (
+    KeyPaciente          INT           NOT NULL,
+    KeyTiempo            INT           NOT NULL,
+    KeyCuidador          INT           NOT NULL,
+    Positivas            INT           NOT NULL,
+    Neutras              INT           NOT NULL,
+    Negativas            INT           NOT NULL,
+    MinutosRespuesta     DECIMAL(19,2) NOT NULL,
+    ConRespuesta         INT           NOT NULL,
+    RespuestasObservadas INT           NOT NULL,
+    SinRespuesta         INT           NOT NULL,
+    CONSTRAINT PK_HechoRespuestaDiaria PRIMARY KEY (KeyPaciente, KeyTiempo, KeyCuidador),
+    CONSTRAINT FK_HechoRespuestaDiaria_Paciente FOREIGN KEY (KeyPaciente) REFERENCES dbo.DimPaciente (KeyPaciente),
+    CONSTRAINT FK_HechoRespuestaDiaria_Tiempo   FOREIGN KEY (KeyTiempo)   REFERENCES dbo.DimTiempo   (KeyTiempo),
+    CONSTRAINT FK_HechoRespuestaDiaria_Cuidador FOREIGN KEY (KeyCuidador) REFERENCES dbo.DimCuidador (KeyCuidador)
+);
+
+-- Agregado diario por paciente y responsable de turnos observados válidos para recalcular K7 en cualquier rango.
+CREATE TABLE dbo.HechoTurnoDiario (
+    KeyPaciente   INT NOT NULL,
+    KeyTiempo     INT NOT NULL,
+    KeyCuidador   INT NOT NULL,
+    Episodios     INT NOT NULL,
+    TurnosValidos INT NOT NULL,
+    CONSTRAINT PK_HechoTurnoDiario PRIMARY KEY (KeyPaciente, KeyTiempo, KeyCuidador),
+    CONSTRAINT FK_HechoTurnoDiario_Paciente FOREIGN KEY (KeyPaciente) REFERENCES dbo.DimPaciente (KeyPaciente),
+    CONSTRAINT FK_HechoTurnoDiario_Tiempo   FOREIGN KEY (KeyTiempo)   REFERENCES dbo.DimTiempo   (KeyTiempo),
+    CONSTRAINT FK_HechoTurnoDiario_Cuidador FOREIGN KEY (KeyCuidador) REFERENCES dbo.DimCuidador (KeyCuidador)
+);
+
+-- Puntajes clínicos válidos (CMAI, CSDD, MMSE) con fecha/hora y momento para recalcular K2, K3 y K5 en cualquier corte.
+CREATE TABLE dbo.HechoPuntajeValido (
+    KeyPaciente  INT          NOT NULL,
+    KeyTiempo    INT          NOT NULL,
+    Instrumento  VARCHAR(4)   NOT NULL,
+    IdEvaluacion BIGINT       NOT NULL,
+    FechaHora    DATETIME2(0) NOT NULL,
+    Momento      VARCHAR(24)  NOT NULL,
+    Puntaje      DECIMAL(9,2) NOT NULL,
+    CONSTRAINT PK_HechoPuntajeValido PRIMARY KEY (KeyPaciente, Instrumento, FechaHora, IdEvaluacion),
+    CONSTRAINT FK_HechoPuntajeValido_Paciente FOREIGN KEY (KeyPaciente) REFERENCES dbo.DimPaciente (KeyPaciente),
+    CONSTRAINT FK_HechoPuntajeValido_Tiempo   FOREIGN KEY (KeyTiempo)   REFERENCES dbo.DimTiempo   (KeyTiempo)
 );
 GO
 

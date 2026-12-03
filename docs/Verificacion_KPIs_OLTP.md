@@ -13,7 +13,7 @@
 | K1 Tasa de respuesta emocional positiva | **Sí** | 60,3 % (147 005 / 243 940) | 60,3 % (159 908 / 265 346) | Sexo, año-trimestre, actividad, modalidad, cargo del cuidador, género, lista, época | La experiencia «no sabe» y las vacías no entran en el denominador. |
 | K2 Reducción promedio de agitación (CMAI) | **Sí** (sin «por grupo de conductas») | 6,77 puntos; 44,9 % respondedores (21 443 pares válidos) | 6,78 puntos (22 651 pares) | Sexo, año, actividad predominante, dosis (sesiones recibidas) | El OLTP guarda solo el CMAI total. 1 208 pares dejan de ser válidos por evaluaciones «no evaluable» o «no consta». |
 | K3 Reducción promedio de síntomas depresivos (CSDD) | **Sí** | 4,81 puntos; 10 901 de 21 443 cruzan el corte (50,8 %) | 4,81 puntos; 50,9 % | Año; mismas fechas que el CMAI en los 21 443 pares | — |
-| K4 Tasa de adherencia a la intervención | **Sí** (opción C) | **9,06 %** (64 366 de 710 378 paciente-semanas) | 9,2 % (68 527 de 747 483) | Año-trimestre, sexo, actividad, modalidad, cargo del cuidador | Depende de la definición de «en intervención» adoptada el 2026-11-26. |
+| K4 Tasa de adherencia a la intervención | **Sí** (opción C) | **9,07 %** (64 433 de 710 378 paciente-semanas; regla unificada en ≥ 1 800 s efectivos; antes con `DATEDIFF(minute)`: 9,06 %, 64 366) | 9,2 % (68 527 de 747 483) | Año-trimestre, sexo, actividad, modalidad, cargo del cuidador | Depende de la definición de «en intervención» adoptada el 2026-11-26. |
 | K5 Puntaje cognitivo promedio (MMSE) | **Sí** | Promedio del último MMSE 20,0 (17 727 pacientes); variación −1,23 (16 969) | 20,0 (18 570); −1,22 (17 852) | Sexo, etapa (estado cognitivo), año | 4 924 pacientes sin ningún MMSE válido (21,7 %; antes 18 %). |
 | K6 Tiempo promedio de respuesta emocional | **Sí** | 2,66 min; 31,7 % sin respuesta (138 569 con latencia) | 2,76 min; 26,5 % | Actividad, cargo del cuidador, género, año | El 31,7 % sale de las participaciones sin respuesta observada entre las que no faltaron. |
 | K7 Reducción promedio de episodios de agitación | **Sí** | 1,33 episodios por turno (20 192 pacientes) | 1,33 (22 651) | Sexo, tipo de turno, cargo del responsable | Solo cuentan los turnos con cobertura «observado». Los turnos «no observado» (18 012) y «observación parcial» (31 901) no entran. |
@@ -27,7 +27,7 @@ Cada KPI se calculó con todos los pacientes y solo con los incluidos (19 295 de
 | K1 (%) | 60,26 | 62,71 | 210 272 |
 | K2 (puntos) | 6,77 | 7,38 | 18 305 |
 | K3 (puntos) | 4,81 | 5,18 | 18 305 |
-| K4 (%) | 9,06 | 9,34 | 605 216 |
+| K4 (%) | 9,07 | 9,35 | 605 216 |
 | K5 (puntaje) | 20,01 | 19,65 | 16 034 |
 | K6 (minutos) | 2,66 | 2,54 | 122 051 |
 | K7 (episodios) | 1,33 | 1,49 | 17 214 |
@@ -74,9 +74,9 @@ El OLTP no tiene subpuntajes del CMAI (0 columnas); solo el total.
 
 | Medida | Resultado |
 |---|---|
-| K4 global | **9,06 %**: 64 366 cumplen de 710 378 paciente-semanas en intervención |
+| K4 global | **9,07 %**: 64 433 cumplen de 710 378 paciente-semanas en intervención (≥ 3 sesiones y ≥ 1 800 s efectivos) |
 | Semanas en intervención sin sesión | 602 538 (84,8 %); cuentan como «no cumple» |
-| Ejemplo semanal, semana del 2023-07-24 | 6 289 pacientes en intervención, 606 cumplen (9,6 %) |
+| Ejemplo semanal, semana del 2023-07-24 | 6 289 pacientes en intervención, 607 cumplen (9,7 %) |
 | Por año-trimestre | Entre 8,5 % y 12,2 % (2022-T1 a 2024-T3); 2024-T4 tiene solo 1 551 paciente-semanas (25,0 %) |
 | Por sexo | Femenino 9,2 % · masculino 8,9 % |
 | Por actividad de la sesión más reciente | Escucha 9,8 % · estimulación sensorial 9,1 % · canto 8,0 % |
