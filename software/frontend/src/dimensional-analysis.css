@@ -130,12 +130,64 @@
 .da-settings .da-note { margin: 14px 0 0; }
 .da-scenario-note { margin: 6px 0 0; }
 
+.da-result-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.da-result-heading > div { min-width: 0; }
 .da-result-heading h2 {
   margin: 0 0 4px;
   font: 800 1.22rem/1.25 Manrope, sans-serif;
   letter-spacing: -.025em;
   overflow-wrap: anywhere;
 }
+.da-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  color: var(--da-teal);
+  background: var(--da-paper);
+  border: 1px solid var(--da-line);
+  border-radius: 7px;
+  font-size: .79rem;
+  font-weight: 750;
+}
+.da-view-toggle:hover { border-color: #a9d0c7; background: #e8f5f1; }
+.da-result-dialog {
+  position: fixed;
+  inset: 0;
+  width: calc(100% - 40px);
+  height: calc(100vh - 40px);
+  height: calc(100dvh - 40px);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--da-ink);
+  background: var(--da-paper);
+  border: 1px solid var(--da-line);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px rgb(13 31 44 / 24%);
+}
+.da-result-dialog[open] { display: flex; flex-direction: column; }
+.da-result-dialog::backdrop { background: rgb(13 31 44 / 42%); backdrop-filter: blur(6px); }
+.da-expanded-heading {
+  flex: 0 0 auto;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--da-line);
+  background: var(--da-panel);
+}
+.da-expanded-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 22px 18px; }
+.da-expanded-body > .da-filter-chips { display: flex; flex-wrap: wrap; margin-top: 0; }
+.da-expanded-body .da-chart { min-height: min(46dvh, 480px); }
+.da-expanded-body .da-table-scroll { max-height: 52dvh; }
 .da-reading {
   display: flex;
   flex-wrap: wrap;
@@ -277,5 +329,9 @@
   .da-workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "filters" "settings" "results"; }
   .da-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .da-title h1 { font-size: 1.42rem; }
+  .da-result-dialog { width: calc(100% - 16px); height: calc(100dvh - 16px); }
+  .da-expanded-heading, .da-expanded-body { padding-inline: 12px; }
+  .da-view-toggle { width: 36px; padding-inline: 0; }
+  .da-view-toggle span { display: none; }
   .da-tabs { padding-left: 2px; }
 }

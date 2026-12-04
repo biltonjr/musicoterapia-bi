@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { ArrowDownToDot, ChevronDown, ChevronLeft, ChevronRight, Filter, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowDownToDot, ChevronDown, ChevronLeft, ChevronRight, Filter, Maximize2, Minimize2, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { FORM_METADATA } from './metadata'
 import { populationLabels, scenarioLabels, useOperationQuery } from './operations'
 import SessionAnalysisResults from './SessionAnalysisResults'
@@ -86,6 +86,17 @@ function Sources({ metric }: { metric: Metric }) {
   </footer>
 }
 
+function ActiveFilters({ filters, onRemove }: { filters: AnalysisFilter[]; onRemove: (level: Level) => void }) {
+  if (!filters.length) return null
+  return <ul className="da-filter-chips" aria-label="Filtros activos">
+    {filters.map(filter => <li key={filter.nivel}>
+      <span><small>{levelLabels[filter.nivel]}</small><strong>{filter.etiqueta}</strong></span>
+      <button type="button" aria-label={'Quitar filtro de ' + levelLabels[filter.nivel]}
+        onClick={() => onRemove(filter.nivel)}><X size={14} /></button>
+    </li>)}
+  </ul>
+}
+
 function SessionsSheet() {
   const [scope, setScope] = useState(initialScope)
   const [rowLevel, setRowLevel] = useState<Level>('genero')
@@ -95,6 +106,9 @@ function SessionsSheet() {
   const [rowPage, setRowPage] = useState(1)
   const [columnPage, setColumnPage] = useState(1)
   const [mobilePanel, setMobilePanel] = useState<'filters' | 'settings' | null>(null)
+  const [expanded, setExpanded] = useState(false)
+  const resultDialog = useRef<HTMLDialogElement>(null)
+  const expandTrigger = useRef<HTMLButtonElement>(null)
 
   const resetPages = useCallback(() => { setRowPage(1); setColumnPage(1) }, [])
   const updateScope = (change: Partial<Scope>) => {
@@ -133,6 +147,21 @@ function SessionsSheet() {
   const rowDrill = drillLevels[rowLevel]
   const columnDrill = columnLevel === 'ninguna' ? undefined : drillLevels[columnLevel]
   const axisTitle = columnLevel === 'ninguna' ? levelLabels[rowLevel] : levelLabels[rowLevel] + ' × ' + levelLabels[columnLevel]
+  const removeFilter = (level: Level) => updateScope({ filters: scope.filters.filter(filter => filter.nivel !== level) })
+  const resultBody = <>
+    {!validPeriod && <p role="alert" className="da-status">Selecciona dos fechas en orden para consultar el periodo.</p>}
+    {result.loading && <div className="da-loading" role="status">
+      <span>Consultando sesiones en el Datamart…</span>
+      <div /><div /><div />
+    </div>}
+    {result.error && <div className="da-status" role="alert">{result.error}
+      <button type="button" className="da-link-button" onClick={result.refresh}>Reintentar</button>
+    </div>}
+    {result.data && <SessionAnalysisResults data={result.data} metric={metric} rowLevel={rowLevel}
+      columnLevel={columnLevel} onPick={pickCell} rowPage={rowPage} columnPage={columnPage}
+      onRowPage={setRowPage} onColumnPage={setColumnPage} />}
+    <Sources metric={metric} />
+  </>
 
   return <div className="da-workspace">
     <aside className="da-sidebar da-filters" aria-label="Filtros del análisis">
@@ -172,15 +201,7 @@ function SessionsSheet() {
           </label>
           {filterLevel && validPeriod && <FilterValues key={filterLevel} level={filterLevel} scope={scope}
             onSelect={filter => { addFilters([filter]); setFilterLevel('') }} />}
-          {scope.filters.length > 0 && <ul className="da-filter-chips" aria-label="Filtros activos">
-            {scope.filters.map(filter => <li key={filter.nivel}>
-              <span><small>{levelLabels[filter.nivel]}</small><strong>{filter.etiqueta}</strong></span>
-              <button type="button" aria-label={'Quitar filtro de ' + levelLabels[filter.nivel]}
-                onClick={() => updateScope({ filters: scope.filters.filter(item => item.nivel !== filter.nivel) })}>
-                <X size={14} />
-              </button>
-            </li>)}
-          </ul>}
+          <ActiveFilters filters={scope.filters} onRemove={removeFilter} />
         </div>
         <button type="button" className="da-link-button da-reset" onClick={reset}><RotateCcw size={15} /> Restablecer vista</button>
       </div>
@@ -219,22 +240,38 @@ function SessionsSheet() {
 
     <section className="da-results" aria-busy={result.loading} aria-labelledby="da-result-title">
       <header className="da-result-heading">
-        <h2 id="da-result-title">{metric.label}</h2>
-        <p>{axisTitle}</p>
+        <div>
+          <h2 id="da-result-title">{metric.label}</h2>
+          <p>{axisTitle}</p>
+        </div>
+        <button ref={expandTrigger} type="button" className="da-view-toggle" aria-label="Ampliar análisis" aria-haspopup="dialog"
+          onClick={() => {
+            resultDialog.current?.showModal()
+            setExpanded(true)
+          }}><Maximize2 size={16} /> <span>Ampliar</span></button>
       </header>
-      {!validPeriod && <p role="alert" className="da-status">Selecciona dos fechas en orden para consultar el periodo.</p>}
-      {result.loading && <div className="da-loading" role="status">
-        <span>Consultando sesiones en el Datamart…</span>
-        <div /><div /><div />
-      </div>}
-      {result.error && <div className="da-status" role="alert">{result.error}
-        <button type="button" className="da-link-button" onClick={result.refresh}>Reintentar</button>
-      </div>}
-      {result.data && <SessionAnalysisResults data={result.data} metric={metric} rowLevel={rowLevel}
-        columnLevel={columnLevel} onPick={pickCell} rowPage={rowPage} columnPage={columnPage}
-        onRowPage={setRowPage} onColumnPage={setColumnPage} />}
-      <Sources metric={metric} />
+      {resultBody}
     </section>
+
+    <dialog ref={resultDialog} className="da-result-dialog" aria-labelledby="da-expanded-title"
+      onClose={() => {
+        setExpanded(false)
+        expandTrigger.current?.focus({ preventScroll: true })
+      }}
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+      <header className="da-result-heading da-expanded-heading">
+        <div>
+          <h2 id="da-expanded-title">{metric.label}</h2>
+          <p>{axisTitle} · {scope.escenario === 'AMBOS' ? 'Ambos escenarios' : scenarioLabels[scope.escenario]}</p>
+        </div>
+        <button type="button" className="da-view-toggle" aria-label="Salir de la vista ampliada"
+          onClick={() => resultDialog.current?.close()}><Minimize2 size={16} /> <span>Reducir</span></button>
+      </header>
+      {expanded && <div className="da-expanded-body" aria-busy={result.loading}>
+        <ActiveFilters filters={scope.filters} onRemove={removeFilter} />
+        {resultBody}
+      </div>}
+    </dialog>
   </div>
 }
 
