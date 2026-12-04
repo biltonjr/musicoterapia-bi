@@ -5,6 +5,7 @@ import { ArrowUp, Maximize2, Minimize2 } from 'lucide-react'
 import { FORM_METADATA } from './metadata'
 import SessionAnalysisControls, { sessionsPath, useSessionQuery } from './SessionAnalysisControls'
 import SessionAnalysisResults from './SessionAnalysisResults'
+import SessionAnalysisVisuals, { useMusicComparison } from './SessionAnalysisVisuals'
 import SessionKpiSummary from './SessionKpiSummary'
 import { dimensions, drillLevels, initialControls, initialFilters, initialPeriod, levelInSentence, measures, scopeParams } from './sessionAnalysis'
 import type { Analysis, AnalysisFilter, Control, Level, Member } from './sessionAnalysis'
@@ -48,6 +49,7 @@ function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) =>
   const ready = !scopedPeriod || Boolean(scopedPeriod.desde && scopedPeriod.hasta && scopedPeriod.desde <= scopedPeriod.hasta)
   const scope = { period: scopedPeriod, filters: [...filters.filter(filter => !pinned.has(filter.nivel)), ...trail] }
   const params = scopeParams(scope)
+  const comparison = useMusicComparison(ready ? params.toString() : null)
   params.set('filas', level)
   params.set('columnas', 'ninguna')
   params.set('pagina_filas', String(page))
@@ -141,7 +143,10 @@ function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) =>
         <button type="button" className="da-inline-action" onClick={result.refresh}>Reintentar</button>
       </div>}
       {result.data && <>
-        {result.data.paginas_filas > 0 && <SessionKpiSummary total={result.data.total} />}
+        {result.data.paginas_filas > 0 && <>
+          <SessionKpiSummary total={result.data.total} />
+          <SessionAnalysisVisuals data={result.data} level={level} page={page} comparison={comparison} />
+        </>}
         <SessionAnalysisResults data={result.data} level={level} page={page} onPage={setPage}
           nextLevel={nextLevel} onDrill={drill} />
       </>}

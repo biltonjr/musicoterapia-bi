@@ -39,7 +39,7 @@ export type Period = { desde: string; hasta: string }
 export type Scope = { period: Period | null; filters: AnalysisFilter[] }
 
 export const initialPeriod = { desde: '2022-01-01', hasta: '2024-12-31' }
-export const initialControls: Control[] = ['escenario', 'periodo', 'modalidad', 'cdr', 'inclusion']
+export const initialControls: Control[] = ['escenario', 'periodo', 'modalidad', 'cdr', 'genero', 'inclusion']
 export const initialFilters: AnalysisFilter[] = [
   { nivel: 'escenario', valor: 'HIBRIDO', etiqueta: 'Híbrido' },
   { nivel: 'inclusion', valor: 'Incluido', etiqueta: 'Pacientes elegibles' },
@@ -87,6 +87,12 @@ export type Analysis = {
   total: Measures
   filas: Member[]
   celdas: { fila: string; medidas: Measures }[]
+  paginas_filas: number
+}
+export type MusicComparison = {
+  filas: Member[]
+  columnas: Member[]
+  celdas: { fila: string; columna: string; medidas: Measures }[]
   paginas_filas: number
 }
 export type Catalog = { valores: Choice[]; hay_mas: boolean }

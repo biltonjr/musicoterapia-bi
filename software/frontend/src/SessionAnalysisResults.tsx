@@ -14,6 +14,7 @@ export default function SessionAnalysisResults({ data, level, page, onPage, onDr
   </div>
 
   return <>
+    <h3 className="da-detail-heading"><Table2 size={17} aria-hidden="true" /> Detalle de las nueve medidas</h3>
     <div className="da-table-scroll" tabIndex={0} role="region" aria-label="Tabla de las nueve medidas">
       <table className="da-table">
         <thead>
