@@ -96,3 +96,24 @@ const decimals = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 })
 export function displayValue(value: number | null | undefined) {
   return value == null ? '—' : decimals.format(value)
 }
+
+function divide(value: number | null, base: number | null, scale = 1) {
+  return value !== null && base !== null && base > 0 ? value / base * scale : null
+}
+
+export function sessionIndicators(measures: Measures) {
+  const observations = measures.con_respuesta === null || measures.sin_respuesta === null
+    ? null : measures.con_respuesta + measures.sin_respuesta
+  const difference = measures.agitacion_antes === null || measures.agitacion_despues === null
+    ? null : measures.agitacion_antes - measures.agitacion_despues
+
+  return {
+    experiencia: divide(measures.positivas, measures.valoradas, 100),
+    primeraRespuesta: divide(measures.latencia, measures.con_respuesta),
+    sinRespuesta: divide(measures.sin_respuesta, observations, 100),
+    agitacionAntes: divide(measures.agitacion_antes, measures.con_agitacion),
+    agitacionDespues: divide(measures.agitacion_despues, measures.con_agitacion),
+    reduccionAgitacion: divide(difference, measures.con_agitacion),
+    observaciones: observations,
+  }
+}

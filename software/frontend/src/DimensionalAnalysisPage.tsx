@@ -5,6 +5,7 @@ import { ArrowUp, Maximize2, Minimize2 } from 'lucide-react'
 import { FORM_METADATA } from './metadata'
 import SessionAnalysisControls, { sessionsPath, useSessionQuery } from './SessionAnalysisControls'
 import SessionAnalysisResults from './SessionAnalysisResults'
+import SessionKpiSummary from './SessionKpiSummary'
 import { dimensions, drillLevels, initialControls, initialFilters, initialPeriod, levelInSentence, measures, scopeParams } from './sessionAnalysis'
 import type { Analysis, AnalysisFilter, Control, Level, Member } from './sessionAnalysis'
 import './dimensional-analysis.css'
@@ -20,7 +21,7 @@ const sheets = [
 function Sources() {
   const sources = [FORM_METADATA.FR02, FORM_METADATA.FR03, FORM_METADATA.FR07]
   return <footer className="da-source">
-    <p><strong>Fuente</strong> Datamart · HechoSesiones. Los conteos pueden tener decimales por el reparto de cada participación entre las pistas reproducidas.</p>
+    <p><strong>Fuente de la tabla</strong> Datamart · HechoSesiones · Fichas FR02, FR03 y FR07. Los conteos pueden tener decimales por el reparto de cada participación entre las pistas reproducidas.</p>
     <details>
       <summary>Definición de las nueve medidas y referencias</summary>
       <dl>{measures.map(measure => <div key={measure.key}><dt>{measure.label}</dt><dd>{measure.detail}</dd></div>)}</dl>
@@ -139,8 +140,11 @@ function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) =>
       {result.error && <div className="da-status" role="alert">{result.error}
         <button type="button" className="da-inline-action" onClick={result.refresh}>Reintentar</button>
       </div>}
-      {result.data && <SessionAnalysisResults data={result.data} level={level} page={page} onPage={setPage}
-        nextLevel={nextLevel} onDrill={drill} />}
+      {result.data && <>
+        {result.data.paginas_filas > 0 && <SessionKpiSummary total={result.data.total} />}
+        <SessionAnalysisResults data={result.data} level={level} page={page} onPage={setPage}
+          nextLevel={nextLevel} onDrill={drill} />
+      </>}
       <Sources />
     </section>
   </div>
