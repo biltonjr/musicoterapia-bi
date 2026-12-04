@@ -86,12 +86,12 @@ MEASURES = {
 }
 
 TOTAL_COLUMN = LevelColumns("N'total'", "N'Total'", None)
-DIMENSION_JOINS = {
-    "p": "JOIN dbo.DimPaciente p ON p.KeyPaciente=h.KeyPaciente",
-    "t": "JOIN dbo.DimTiempo t ON t.KeyTiempo=h.KeyTiempo",
-    "m": "JOIN dbo.DimMusica m ON m.KeyMusica=h.KeyMusica",
-    "i": "JOIN dbo.DimIntervencion i ON i.KeyIntervencion=h.KeyIntervencion",
-    "c": "JOIN dbo.DimCuidador c ON c.KeyCuidador=h.KeyCuidador",
+DIMENSIONS = {
+    "p": ("DimPaciente", "KeyPaciente"),
+    "t": ("DimTiempo", "KeyTiempo"),
+    "m": ("DimMusica", "KeyMusica"),
+    "i": ("DimIntervencion", "KeyIntervencion"),
+    "c": ("DimCuidador", "KeyCuidador"),
 }
 
 
@@ -100,18 +100,17 @@ class SessionScope(BaseModel):
     poblacion: Literal["incluidos", "todos"] = "incluidos"
     desde: date = date(2022, 1, 1)
     hasta: date = date(2024, 12, 31)
-    filtro: list[Annotated[str, Field(max_length=1024)]] = Field(default_factory=list, max_length=len(LEVELS))
+    todo_periodo: bool = False
+    filtro: list[Annotated[str, Field(max_length=1024)]] = Field(default_factory=list, max_length=128)
 
     @model_validator(mode="after")
     def validate_scope(self):
-        if self.desde > self.hasta or (self.hasta - self.desde).days > 3660:
+        if not self.todo_periodo and not 0 <= (self.hasta - self.desde).days <= 3660:
             raise ValueError("Selecciona un periodo válido de hasta diez años")
-        seen = set()
         for item in self.filtro:
             name, separator, value = item.partition(":")
-            if not separator or not value or name not in LEVELS or name in seen:
-                raise ValueError("Cada filtro debe tener un nivel válido y un valor único")
-            seen.add(name)
+            if not separator or not value or name not in LEVELS:
+                raise ValueError("Cada filtro debe indicar un nivel válido y un valor")
         return self
 
 
@@ -132,6 +131,7 @@ class SessionValues(SessionScope):
     nivel: Level
     buscar: str = Field("", max_length=120)
     pagina: int = Field(1, ge=1, le=100_000)
+    catalogo: bool = False
 
 
 def require_session_analysis(user: Annotated[UserProfile, Depends(require_dashboard)]):
@@ -147,9 +147,13 @@ router = APIRouter(
 
 
 def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: Level | None = None):
-    dimensions = {"t", *(axis.dimension for axis in axes)}
-    conditions = ["t.idTiempo BETWEEN ? AND ?"]
-    params = [scope.desde, scope.hasta]
+    dimensions = {axis.dimension for axis in axes}
+    conditions = []
+    params = []
+    if not scope.todo_periodo:
+        dimensions.add("t")
+        conditions.append("t.idTiempo BETWEEN ? AND ?")
+        params.extend((scope.desde, scope.hasta))
     if scope.escenario != "AMBOS":
         dimensions.add("p")
         conditions.append("p.Escenario=?")
@@ -157,15 +161,20 @@ def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: Level | None = N
     if scope.poblacion == "incluidos":
         dimensions.add("p")
         conditions.append("p.Inclusion=N'Incluido'")
+    filters = {}
     for item in scope.filtro:
         name, _, value = item.partition(":")
         if name != omit:
-            level_columns = LEVELS[name]
-            dimensions.add(level_columns.dimension)
-            conditions.append(f"{level_columns.value}=?")
-            params.append(value)
-    joins = "\n".join(join for alias, join in DIMENSION_JOINS.items() if alias in dimensions)
-    return f"FROM dbo.HechoSesiones h\n{joins}\nWHERE " + " AND ".join(conditions), params
+            filters.setdefault(name, []).append(value)
+    for name, selected in filters.items():
+        level_columns = LEVELS[name]
+        dimensions.add(level_columns.dimension)
+        placeholders = ",".join("?" for _ in selected)
+        conditions.append(f"{level_columns.value} IN ({placeholders})")
+        params.extend(selected)
+    joins = "\n".join(f"JOIN dbo.{table} {alias} ON {alias}.{key}=h.{key}"
+                      for alias, (table, key) in DIMENSIONS.items() if alias in dimensions)
+    return f"FROM dbo.HechoSesiones h\n{joins}\nWHERE " + (" AND ".join(conditions) or "1=1"), params
 
 
 def query_datamart(sql: str, params):
@@ -182,6 +191,30 @@ def session_values(scope: Annotated[SessionValues, Query()]):
     axis = LEVELS[scope.nivel]
     value, label = axis.value, axis.label
     fact, params = scoped_fact(scope, axis, omit=scope.nivel)
+    search = scope.buscar.strip()
+    offset = (scope.pagina - 1) * VALUES_PER_PAGE
+    if scope.catalogo:
+        table, _ = DIMENSIONS[axis.dimension]
+        rows = query_datamart(f"""
+            WITH catalogo AS (
+                SELECT {value} AS valor, MIN({label}) AS etiqueta
+                FROM dbo.{table} {axis.dimension}
+                WHERE (?=N'' OR CHARINDEX(?, {label}) > 0)
+                GROUP BY {value}
+                ORDER BY etiqueta, valor
+                OFFSET ? ROWS FETCH NEXT {VALUES_PER_PAGE + 1} ROWS ONLY
+            ), disponibles AS (
+                SELECT {value} AS valor
+                {fact} AND {value} IN (SELECT valor FROM catalogo)
+                GROUP BY {value}
+            )
+            SELECT catalogo.valor, catalogo.etiqueta,
+                   CONVERT(bit, CASE WHEN disponibles.valor IS NULL THEN 0 ELSE 1 END) AS disponible
+            FROM catalogo LEFT JOIN disponibles ON disponibles.valor=catalogo.valor
+            ORDER BY catalogo.etiqueta, catalogo.valor
+            OPTION (MAXDOP 1)
+        """, (search, search, offset, *params))
+        return {"valores": rows[:VALUES_PER_PAGE], "hay_mas": len(rows) > VALUES_PER_PAGE}
     rows = query_datamart(f"""
         SELECT {value} AS valor, MIN({label}) AS etiqueta
         {fact}
@@ -190,7 +223,7 @@ def session_values(scope: Annotated[SessionValues, Query()]):
         ORDER BY etiqueta, valor
         OFFSET ? ROWS FETCH NEXT {VALUES_PER_PAGE + 1} ROWS ONLY
         OPTION (MAXDOP 1)
-    """, (*params, scope.buscar.strip(), scope.buscar.strip(), (scope.pagina - 1) * VALUES_PER_PAGE))
+    """, (*params, search, search, offset))
     return {"valores": rows[:VALUES_PER_PAGE], "hay_mas": len(rows) > VALUES_PER_PAGE}
 
 
