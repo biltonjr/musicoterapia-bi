@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import queries
 from .analisis_adherencia import router as adherence_analysis_router
+from .analisis_agitacion import router as agitation_analysis_router
 from .analisis_evaluaciones import router as evaluation_analysis_router
 from .analisis_mmse import router as mmse_analysis_router
 from .analisis_sesiones import router as session_analysis_router
@@ -64,6 +65,7 @@ app.include_router(session_analysis_router)
 app.include_router(adherence_analysis_router)
 app.include_router(evaluation_analysis_router)
 app.include_router(mmse_analysis_router)
+app.include_router(agitation_analysis_router)
 
 
 @app.middleware("http")

@@ -2,7 +2,7 @@
 
 import logging
 from datetime import date
-from typing import Annotated, Literal, NamedTuple
+from typing import Annotated, ClassVar, Literal, NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
@@ -92,10 +92,12 @@ DIMENSIONS = {
     "m": ("DimMusica", "KeyMusica"),
     "i": ("DimIntervencion", "KeyIntervencion"),
     "c": ("DimCuidador", "KeyCuidador"),
+    "u": ("DimTurno", "KeyTurno"),
 }
 
 
 class SessionScope(BaseModel):
+    filter_levels: ClassVar[dict[str, LevelColumns]] = LEVELS
     escenario: Literal["HIBRIDO", "SINTETICO_IA", "AMBOS"] = "HIBRIDO"
     poblacion: Literal["incluidos", "todos"] = "incluidos"
     desde: date = date(2022, 1, 1)
@@ -109,7 +111,7 @@ class SessionScope(BaseModel):
             raise ValueError("Selecciona un periodo válido de hasta diez años")
         for item in self.filtro:
             name, separator, value = item.partition(":")
-            if not separator or not value or name not in LEVELS:
+            if not separator or not value or name not in self.filter_levels:
                 raise ValueError("Cada filtro debe indicar un nivel válido y un valor")
         return self
 
@@ -146,8 +148,9 @@ router = APIRouter(
 )
 
 
-def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: Level | None = None,
-                table: Literal["HechoSesiones", "HechoAdherencia", "HechoEvaluacionCmaiCsdd", "HechoEvaluacionCognitiva"] = "HechoSesiones"):
+def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: str | None = None,
+                table: Literal["HechoSesiones", "HechoAdherencia", "HechoEvaluacionCmaiCsdd", "HechoEvaluacionCognitiva",
+                               "HechoAgitacionPorTurno"] = "HechoSesiones"):
     dimensions = {axis.dimension for axis in axes}
     conditions = []
     params = []
@@ -168,7 +171,7 @@ def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: Level | None = N
         if name != omit:
             filters.setdefault(name, []).append(value)
     for name, selected in filters.items():
-        level_columns = LEVELS[name]
+        level_columns = scope.filter_levels[name]
         dimensions.add(level_columns.dimension)
         placeholders = ",".join("?" for _ in selected)
         conditions.append(f"{level_columns.value} IN ({placeholders})")
