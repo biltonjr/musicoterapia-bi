@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, RotateCcw, X } from 'lucide-react'
-import { controlLabels, dimensions, scopeParams } from './sessionAnalysis'
-import type { Catalog, Control, Level, Member, Period, Scope } from './sessionAnalysis'
+import { controlLabels, cutControls, scopeParams, sessionDimensions } from './sessionAnalysis'
+import type { Catalog, Control, FilterLevel, Member, Period, Scope } from './sessionAnalysis'
 import { useOperationQuery } from './operations'
 
 export const sessionsPath = '/api/analisis-dimensionales/sesiones'
@@ -17,7 +17,7 @@ export function useSessionQuery<T>(url: string | null) {
   return url && url !== settled ? { ...query, loading: true } : query
 }
 
-const quickChoices: Partial<Record<Level, { all: string; options: Member[] }>> = {
+const quickChoices: Partial<Record<FilterLevel, { all: string; options: Member[] }>> = {
   escenario: { all: 'Ambos escenarios', options: [
     { valor: 'HIBRIDO', etiqueta: 'Híbrido' }, { valor: 'SINTETICO_IA', etiqueta: 'Sintético IA' },
   ] },
@@ -29,10 +29,10 @@ const quickChoices: Partial<Record<Level, { all: string; options: Member[] }>> =
   ] },
 }
 
-const searchable = new Set<Level>(['paciente', 'edad', 'centro', 'diagnostico', 'fecha', 'semana_iso',
-  'mes', 'pista', 'lista', 'artista', 'genero', 'publicacion', 'responsable'])
+const searchable = new Set<FilterLevel>(['paciente', 'edad', 'fecha', 'mes', 'pista', 'lista', 'artista', 'genero', 'responsable'])
+const controlGroups = [{ label: 'Filtros del corte', levels: cutControls }, ...sessionDimensions]
 
-function catalogUrl(scope: Scope, level: Level, search = '', page = 1) {
+function catalogUrl(scope: Scope, level: FilterLevel, search = '', page = 1) {
   const params = scopeParams(scope, level)
   params.set('nivel', level)
   params.set('catalogo', 'true')
@@ -42,8 +42,8 @@ function catalogUrl(scope: Scope, level: Level, search = '', page = 1) {
 }
 
 function QuickControl({ level, scope, selected, ready, onChange, config }: {
-  level: Level; scope: Scope; selected: Member[]; ready: boolean
-  onChange: (values: Member[]) => void; config: NonNullable<typeof quickChoices[Level]>
+  level: FilterLevel; scope: Scope; selected: Member[]; ready: boolean
+  onChange: (values: Member[]) => void; config: NonNullable<typeof quickChoices[FilterLevel]>
 }) {
   const result = useSessionQuery<Catalog>(ready ? catalogUrl(scope, level) : null)
   const current = selected[0]?.valor ?? ''
@@ -72,7 +72,7 @@ function QuickControl({ level, scope, selected, ready, onChange, config }: {
 }
 
 function ListControl({ level, scope, selected, ready, open, onToggle, onChange }: {
-  level: Level; scope: Scope; selected: Member[]; ready: boolean; open: boolean
+  level: FilterLevel; scope: Scope; selected: Member[]; ready: boolean; open: boolean
   onToggle: () => void; onChange: (values: Member[]) => void
 }) {
   const [search, setSearch] = useState('')
@@ -132,9 +132,9 @@ type ControlsProps = {
   period: Period
   scope: Scope
   ready: boolean
-  pinned: ReadonlyMap<Level, Member>
+  pinned: ReadonlyMap<FilterLevel, Member>
   onPeriod: (period: Period) => void
-  onSelection: (level: Level, members: Member[]) => void
+  onSelection: (level: FilterLevel, members: Member[]) => void
   onAdd: (control: Control) => void
   onRemove: (control: Control) => void
   onMove: (position: number, direction: -1 | 1) => void
@@ -143,7 +143,7 @@ type ControlsProps = {
 
 export default function SessionAnalysisControls({ controls, period, scope, ready, pinned,
   onPeriod, onSelection, onAdd, onRemove, onMove, onReset }: ControlsProps) {
-  const [open, setOpen] = useState<Level | null>(null)
+  const [open, setOpen] = useState<FilterLevel | null>(null)
   return <section className="da-controls-panel" aria-label="Controles del análisis">
     <div className="da-controls-heading">
       <h2>Controles</h2>
@@ -155,11 +155,12 @@ export default function SessionAnalysisControls({ controls, period, scope, ready
             if (control) onAdd(control)
           }}>
             <option value="">Añadir control</option>
-            {!controls.includes('periodo') && <option value="periodo">Periodo</option>}
-            {dimensions.map(dimension => <optgroup key={dimension.label} label={dimension.label}>
-              {dimension.levels.filter(([level]) => !controls.includes(level)).map(([level]) =>
-                <option key={level} value={level}>{controlLabels[level]}</option>)}
-            </optgroup>)}
+            {controlGroups.map(group => {
+              const available = group.levels.filter(([level]) => !controls.includes(level))
+              return available.length > 0 && <optgroup key={group.label} label={group.label}>
+                {available.map(([level, label]) => <option key={level} value={level}>{label}</option>)}
+              </optgroup>
+            })}
           </select>
         </label>
         <button type="button" className="da-action" onClick={() => { setOpen(null); onReset() }}>

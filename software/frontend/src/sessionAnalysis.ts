@@ -1,40 +1,42 @@
-export const dimensions = [
-  { label: 'Paciente', levels: [
-    ['cdr', 'CDR inicial'], ['etapa', 'Etapa cognitiva'], ['sexo', 'Sexo'],
-    ['grupo_edad', 'Grupo de edad'], ['edad', 'Edad en la primera visita'], ['diagnostico', 'Diagnóstico'],
-    ['medicacion', 'Medicación'], ['centro', 'Centro de atención'], ['paciente', 'Código de paciente'],
-    ['escenario', 'Escenario'], ['inclusion', 'Inclusión'],
-  ] },
+export const sessionDimensions = [
   { label: 'Tiempo', levels: [
     ['anio', 'Año'], ['trimestre', 'Trimestre'], ['mes', 'Mes'], ['fecha', 'Fecha'],
-    ['anio_iso', 'Año ISO'], ['semana_iso', 'Semana ISO'],
   ] },
   { label: 'Música', levels: [
-    ['genero', 'Género'], ['artista', 'Artista'], ['lista', 'Lista de reproducción'],
-    ['decada', 'Década'], ['publicacion', 'Año de publicación'], ['pista', 'Pista'],
+    ['genero', 'Género'], ['artista', 'Artista'], ['pista', 'Pista'], ['lista', 'Lista de reproducción'],
   ] },
   { label: 'Intervención', levels: [['actividad', 'Actividad'], ['modalidad', 'Modalidad']] },
+  { label: 'Paciente', levels: [
+    ['etapa', 'Etapa cognitiva'], ['edad', 'Edad en la primera visita'], ['sexo', 'Sexo'], ['paciente', 'Código de paciente'],
+  ] },
   { label: 'Cuidador', levels: [['rol', 'Rol del responsable'], ['responsable', 'Código del responsable']] },
 ] as const
 
-export type Level = typeof dimensions[number]['levels'][number][0]
+export const cutControls = [
+  ['escenario', 'Escenario'], ['periodo', 'Periodo'], ['cdr', 'CDR inicial'], ['inclusion', 'Población'],
+] as const
+
+export type Level = typeof sessionDimensions[number]['levels'][number][0]
+export type Control = Level | typeof cutControls[number][0]
+export type FilterLevel = Exclude<Control, 'periodo'>
+
 export const levelLabels = Object.fromEntries(
-  dimensions.flatMap<readonly [Level, string]>(group => group.levels),
+  sessionDimensions.flatMap<readonly [Level, string]>(group => group.levels),
 ) as Record<Level, string>
+
 export function levelInSentence(level: Level) {
   return levelLabels[level].replace(/^\p{Lu}(?=\p{Ll})/u, letter => letter.toLowerCase())
 }
 
 export const drillLevels: Partial<Record<Level, Level>> = {
-  cdr: 'paciente', etapa: 'paciente', sexo: 'paciente', grupo_edad: 'edad', edad: 'paciente',
-  diagnostico: 'paciente', medicacion: 'paciente', centro: 'paciente', escenario: 'paciente', inclusion: 'paciente',
-  anio: 'trimestre', trimestre: 'mes', mes: 'fecha', anio_iso: 'semana_iso', semana_iso: 'fecha',
-  genero: 'pista', artista: 'pista', lista: 'pista', decada: 'publicacion', publicacion: 'pista', rol: 'responsable',
+  anio: 'trimestre', trimestre: 'mes', mes: 'fecha',
+  genero: 'artista', artista: 'pista', lista: 'pista',
+  modalidad: 'actividad', etapa: 'paciente', edad: 'paciente', sexo: 'paciente', rol: 'responsable',
 }
-export type Control = Level | 'periodo'
 export type Member = { valor: string; etiqueta: string }
 export type Choice = Member & { disponible: boolean }
-export type AnalysisFilter = Member & { nivel: Level }
+export type AnalysisFilter = Member & { nivel: FilterLevel }
+export type DrillStep = Member & { nivel: Level }
 export type Period = { desde: string; hasta: string }
 export type Scope = { period: Period | null; filters: AnalysisFilter[] }
 
@@ -45,9 +47,9 @@ export const initialFilters: AnalysisFilter[] = [
   { nivel: 'inclusion', valor: 'Incluido', etiqueta: 'Pacientes elegibles' },
 ]
 
-export const controlLabels: Record<Control, string> = { ...levelLabels, periodo: 'Periodo', inclusion: 'Población' }
+export const controlLabels = { ...levelLabels, ...Object.fromEntries(cutControls) } as Record<Control, string>
 
-export function scopeParams({ period, filters }: Scope, omit?: Level) {
+export function scopeParams({ period, filters }: Scope, omit?: FilterLevel) {
   const params = new URLSearchParams({ escenario: 'AMBOS', poblacion: 'todos' })
   if (period) {
     params.set('desde', period.desde)

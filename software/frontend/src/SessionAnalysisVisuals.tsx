@@ -11,7 +11,7 @@ import { sessionsPath, useSessionQuery } from './SessionAnalysisControls'
 
 use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 
-const timeLevels = new Set<Level>(['fecha', 'semana_iso', 'anio_iso', 'mes', 'trimestre', 'anio'])
+const timeLevels = new Set<Level>(['fecha', 'mes', 'trimestre', 'anio'])
 const noBase = 'Sin observaciones válidas para este corte.'
 const purple = '#7549b9'
 

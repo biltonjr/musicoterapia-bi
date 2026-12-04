@@ -7,8 +7,8 @@ import SessionAnalysisControls, { sessionsPath, useSessionQuery } from './Sessio
 import SessionAnalysisResults from './SessionAnalysisResults'
 import SessionAnalysisVisuals, { useMusicComparison } from './SessionAnalysisVisuals'
 import SessionKpiSummary from './SessionKpiSummary'
-import { dimensions, drillLevels, initialControls, initialFilters, initialPeriod, levelInSentence, measures, scopeParams } from './sessionAnalysis'
-import type { Analysis, AnalysisFilter, Control, Level, Member } from './sessionAnalysis'
+import { drillLevels, initialControls, initialFilters, initialPeriod, levelInSentence, measures, scopeParams, sessionDimensions } from './sessionAnalysis'
+import type { Analysis, Control, DrillStep, FilterLevel, Level, Member } from './sessionAnalysis'
 import './dimensional-analysis.css'
 
 const sheets = [
@@ -40,11 +40,11 @@ function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) =>
   const [period, setPeriod] = useState(initialPeriod)
   const [filters, setFilters] = useState(initialFilters)
   const [level, setLevel] = useState<Level>('anio')
-  const [trail, setTrail] = useState<AnalysisFilter[]>([])
+  const [trail, setTrail] = useState<DrillStep[]>([])
   const [page, setPage] = useState(1)
 
-  const dimension = dimensions.find(group => group.levels.some(([value]) => value === level))!
-  const pinned = new Map(trail.map(step => [step.nivel, step]))
+  const dimension = sessionDimensions.find(group => group.levels.some(([value]) => value === level))!
+  const pinned = new Map<FilterLevel, Member>(trail.map(step => [step.nivel, step]))
   const scopedPeriod = controls.includes('periodo') ? period : null
   const ready = !scopedPeriod || Boolean(scopedPeriod.desde && scopedPeriod.hasta && scopedPeriod.desde <= scopedPeriod.hasta)
   const scope = { period: scopedPeriod, filters: [...filters.filter(filter => !pinned.has(filter.nivel)), ...trail] }
@@ -122,10 +122,10 @@ function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) =>
       </header>
       <div className="da-levels" aria-label="Nivel de análisis">
         <label>Dimensión<select className="da-input" value={dimension.label} onChange={event => {
-          const group = dimensions.find(item => item.label === event.target.value)
+          const group = sessionDimensions.find(item => item.label === event.target.value)
           if (group) groupBy(group.levels[0][0])
         }}>
-          {dimensions.map(item => <option key={item.label} value={item.label}>{item.label}</option>)}
+          {sessionDimensions.map(item => <option key={item.label} value={item.label}>{item.label}</option>)}
         </select></label>
         <label>Nivel<select className="da-input" value={level} onChange={event => groupBy(event.target.value as Level)}>
           {dimension.levels.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
