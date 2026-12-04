@@ -146,7 +146,8 @@ router = APIRouter(
 )
 
 
-def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: Level | None = None):
+def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: Level | None = None,
+                table: Literal["HechoSesiones", "HechoAdherencia"] = "HechoSesiones"):
     dimensions = {axis.dimension for axis in axes}
     conditions = []
     params = []
@@ -172,18 +173,41 @@ def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: Level | None = N
         placeholders = ",".join("?" for _ in selected)
         conditions.append(f"{level_columns.value} IN ({placeholders})")
         params.extend(selected)
-    joins = "\n".join(f"JOIN dbo.{table} {alias} ON {alias}.{key}=h.{key}"
-                      for alias, (table, key) in DIMENSIONS.items() if alias in dimensions)
-    return f"FROM dbo.HechoSesiones h\n{joins}\nWHERE " + (" AND ".join(conditions) or "1=1"), params
+    joins = "\n".join(f"JOIN dbo.{dimension} {alias} ON {alias}.{key}=h.{key}"
+                      for alias, (dimension, key) in DIMENSIONS.items() if alias in dimensions)
+    return f"FROM dbo.{table} h\n{joins}\nWHERE " + (" AND ".join(conditions) or "1=1"), params
 
 
-def query_datamart(sql: str, params):
+def query_datamart(sql: str, params, *, analysis="sesiones"):
     try:
         with datamart_connection() as conn:
             return fetch_all(conn, sql, params)
     except DB_ERRORS as exc:
-        logger.warning("No se pudo consultar el análisis de sesiones (SQLSTATE %s)", sqlstate(exc))
-        raise HTTPException(status_code=503, detail="No se pudo consultar el análisis de sesiones") from exc
+        logger.warning("No se pudo consultar el análisis de %s (SQLSTATE %s)", analysis, sqlstate(exc))
+        raise HTTPException(status_code=503, detail=f"No se pudo consultar el análisis de {analysis}") from exc
+
+
+def member_catalog(fact, params, axis: LevelColumns, search, offset):
+    table, _ = DIMENSIONS[axis.dimension]
+    return f"""
+        WITH catalogo AS (
+            SELECT {axis.value} AS valor, MIN({axis.label}) AS etiqueta
+            FROM dbo.{table} {axis.dimension}
+            WHERE (?=N'' OR CHARINDEX(?, {axis.label}) > 0)
+            GROUP BY {axis.value}
+            ORDER BY etiqueta, valor
+            OFFSET ? ROWS FETCH NEXT {VALUES_PER_PAGE + 1} ROWS ONLY
+        ), disponibles AS (
+            SELECT {axis.value} AS valor
+            {fact} AND {axis.value} IN (SELECT valor FROM catalogo)
+            GROUP BY {axis.value}
+        )
+        SELECT catalogo.valor, catalogo.etiqueta,
+               CONVERT(bit, CASE WHEN disponibles.valor IS NULL THEN 0 ELSE 1 END) AS disponible
+        FROM catalogo LEFT JOIN disponibles ON disponibles.valor=catalogo.valor
+        ORDER BY catalogo.etiqueta, catalogo.valor
+        OPTION (MAXDOP 1)
+    """, (search, search, offset, *params)
 
 
 @router.get("/valores")
@@ -194,26 +218,7 @@ def session_values(scope: Annotated[SessionValues, Query()]):
     search = scope.buscar.strip()
     offset = (scope.pagina - 1) * VALUES_PER_PAGE
     if scope.catalogo:
-        table, _ = DIMENSIONS[axis.dimension]
-        rows = query_datamart(f"""
-            WITH catalogo AS (
-                SELECT {value} AS valor, MIN({label}) AS etiqueta
-                FROM dbo.{table} {axis.dimension}
-                WHERE (?=N'' OR CHARINDEX(?, {label}) > 0)
-                GROUP BY {value}
-                ORDER BY etiqueta, valor
-                OFFSET ? ROWS FETCH NEXT {VALUES_PER_PAGE + 1} ROWS ONLY
-            ), disponibles AS (
-                SELECT {value} AS valor
-                {fact} AND {value} IN (SELECT valor FROM catalogo)
-                GROUP BY {value}
-            )
-            SELECT catalogo.valor, catalogo.etiqueta,
-                   CONVERT(bit, CASE WHEN disponibles.valor IS NULL THEN 0 ELSE 1 END) AS disponible
-            FROM catalogo LEFT JOIN disponibles ON disponibles.valor=catalogo.valor
-            ORDER BY catalogo.etiqueta, catalogo.valor
-            OPTION (MAXDOP 1)
-        """, (search, search, offset, *params))
+        rows = query_datamart(*member_catalog(fact, params, axis, search, offset))
         return {"valores": rows[:VALUES_PER_PAGE], "hay_mas": len(rows) > VALUES_PER_PAGE}
     rows = query_datamart(f"""
         SELECT {value} AS valor, MIN({label}) AS etiqueta

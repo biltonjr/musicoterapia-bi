@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from . import queries
+from .analisis_adherencia import router as adherence_analysis_router
 from .analisis_sesiones import router as session_analysis_router
 from .auth import UserProfile, require_dashboard, router as auth_router
 from .dashboard_cache import DashboardCache, dashboard_cache
@@ -58,6 +59,7 @@ app.include_router(ai_router)
 app.include_router(patients_router)
 app.include_router(sessions_router)
 app.include_router(session_analysis_router)
+app.include_router(adherence_analysis_router)
 
 
 @app.middleware("http")
