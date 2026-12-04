@@ -1,15 +1,18 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUp, Maximize2, Minimize2 } from 'lucide-react'
 import { FORM_METADATA } from './metadata'
-import SessionAnalysisControls, { sessionsPath, useSessionQuery } from './SessionAnalysisControls'
+import DimensionalAnalysisControls, { useDimensionalQuery } from './DimensionalAnalysisControls'
+import { defaultFilters, scopeParams, useDimensionalScope } from './dimensionalScope'
 import SessionAnalysisResults from './SessionAnalysisResults'
 import SessionAnalysisVisuals, { useMusicComparison } from './SessionAnalysisVisuals'
 import SessionKpiSummary from './SessionKpiSummary'
-import { drillLevels, initialControls, initialFilters, initialPeriod, levelInSentence, measures, scopeParams, sessionDimensions } from './sessionAnalysis'
-import type { Analysis, Control, DrillStep, FilterLevel, Level, Member } from './sessionAnalysis'
+import { drillLevels, initialControls, levelInSentence, measures, sessionControlGroups, sessionDimensions, sessionSearchLevels, sessionsPath } from './sessionAnalysis'
+import type { Analysis, FilterLevel, Level } from './sessionAnalysis'
 import './dimensional-analysis.css'
+
+const AdherenceSheet = lazy(() => import('./AdherenceSheet'))
 
 const sheets = [
   { label: 'Sesiones', detail: 'Participación y respuesta a la música por sesión.' },
@@ -36,80 +39,19 @@ function Sources() {
 }
 
 function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) => void }) {
-  const [controls, setControls] = useState<Control[]>(initialControls)
-  const [period, setPeriod] = useState(initialPeriod)
-  const [filters, setFilters] = useState(initialFilters)
-  const [level, setLevel] = useState<Level>('anio')
-  const [trail, setTrail] = useState<DrillStep[]>([])
-  const [page, setPage] = useState(1)
-
+  const { level, trail, page, setPage, groupBy, drill, goUp, nextLevel, ready, scope, controlState } =
+    useDimensionalScope<FilterLevel, Level>('anio', initialControls, defaultFilters, drillLevels)
   const dimension = sessionDimensions.find(group => group.levels.some(([value]) => value === level))!
-  const pinned = new Map<FilterLevel, Member>(trail.map(step => [step.nivel, step]))
-  const scopedPeriod = controls.includes('periodo') ? period : null
-  const ready = !scopedPeriod || Boolean(scopedPeriod.desde && scopedPeriod.hasta && scopedPeriod.desde <= scopedPeriod.hasta)
-  const scope = { period: scopedPeriod, filters: [...filters.filter(filter => !pinned.has(filter.nivel)), ...trail] }
   const params = scopeParams(scope)
   const comparison = useMusicComparison(ready ? params.toString() : null)
   params.set('filas', level)
   params.set('columnas', 'ninguna')
   params.set('pagina_filas', String(page))
-  const result = useSessionQuery<Analysis>(ready ? sessionsPath + '?' + params : null)
-  const nextLevel = drillLevels[level]
-
-  function groupBy(value: Level) {
-    setLevel(value)
-    setTrail([])
-    setPage(1)
-  }
-
-  function removeControl(control: Control) {
-    setControls(items => items.filter(item => item !== control))
-    setFilters(items => items.filter(item => item.nivel !== control))
-    setPage(1)
-  }
-
-  function moveControl(position: number, direction: -1 | 1) {
-    setControls(items => {
-      const reordered = [...items]
-      const target = position + direction
-      if (target < 0 || target >= reordered.length) return items
-      const [item] = reordered.splice(position, 1)
-      reordered.splice(target, 0, item)
-      return reordered
-    })
-  }
-
-  function drill(member: Member) {
-    if (!nextLevel) return
-    setTrail(steps => [...steps, { ...member, nivel: level }])
-    setLevel(nextLevel)
-    setPage(1)
-  }
-
-  function goUp() {
-    const parent = trail.at(-1)
-    if (!parent) return
-    setLevel(parent.nivel)
-    setTrail(steps => steps.slice(0, -1))
-    setPage(1)
-  }
-
-  function reset() {
-    setControls(initialControls)
-    setFilters(initialFilters)
-    setPeriod(initialPeriod)
-    groupBy('anio')
-  }
+  const result = useDimensionalQuery<Analysis>(ready ? sessionsPath + '?' + params : null)
 
   return <div className="da-workspace">
-    <SessionAnalysisControls controls={controls} period={period} scope={scope} ready={ready} pinned={pinned}
-      onPeriod={value => { setPeriod(value); setPage(1) }}
-      onSelection={(name, members) => {
-        setFilters(items => [...items.filter(item => item.nivel !== name), ...members.map(member => ({ ...member, nivel: name }))])
-        setPage(1)
-      }}
-      onAdd={control => { setControls(items => [...items, control]); setPage(1) }}
-      onRemove={removeControl} onMove={moveControl} onReset={reset} />
+    <DimensionalAnalysisControls {...controlState} groups={sessionControlGroups} searchLevels={sessionSearchLevels}
+      catalogPrefix={sessionsPath + '/valores?catalogo=true&'} />
 
     <section className="da-results" aria-busy={result.loading} aria-labelledby="da-result-title">
       <header className="da-result-heading">
@@ -157,6 +99,7 @@ function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) =>
 
 export default function DimensionalAnalysisPage() {
   const [sheet, setSheet] = useState(0)
+  const [adherenceOpened, setAdherenceOpened] = useState(false)
   const [workspace] = useState(() => document.createElement('div'))
   const inlineSlot = useRef<HTMLDivElement>(null)
   const expandedSlot = useRef<HTMLDivElement>(null)
@@ -185,25 +128,35 @@ export default function DimensionalAnalysisPage() {
     focusTarget?.focus({ preventScroll: true })
   }
 
+  function selectSheet(index: number) {
+    if (index === 1) setAdherenceOpened(true)
+    setSheet(index)
+  }
+
   function moveTab(event: KeyboardEvent<HTMLDivElement>) {
     const target = { ArrowLeft: (sheet + sheets.length - 1) % sheets.length,
       ArrowRight: (sheet + 1) % sheets.length, Home: 0, End: sheets.length - 1 }[event.key]
     if (target === undefined) return
     event.preventDefault()
-    setSheet(target)
+    selectSheet(target)
     event.currentTarget.querySelectorAll('button')[target]?.focus()
   }
 
   const content = <>
     <header className="da-title">
       <h1>Análisis dimensionales</h1>
-      <p>Explora las participaciones de musicoterapia por dimensión y nivel.</p>
+      <p>Explora los resultados de la intervención por dimensión y nivel.</p>
     </header>
     <div role="tabpanel" id="da-sheet-0" aria-labelledby="da-tab-0" hidden={sheet !== 0}>
       <SessionsSheet onExpand={expand} />
     </div>
-    {sheets.slice(1).map((item, index) => <section key={item.label} role="tabpanel" hidden={sheet !== index + 1}
-      id={'da-sheet-' + (index + 1)} aria-labelledby={'da-tab-' + (index + 1)} className="da-sheet-preview">
+    <div role="tabpanel" id="da-sheet-1" aria-labelledby="da-tab-1" hidden={sheet !== 1}>
+      {adherenceOpened && <Suspense fallback={<div className="da-loading" role="status">Abriendo Adherencia…</div>}>
+        <AdherenceSheet active={sheet === 1} onExpand={expand} />
+      </Suspense>}
+    </div>
+    {sheets.slice(2).map((item, index) => <section key={item.label} role="tabpanel" hidden={sheet !== index + 2}
+      id={'da-sheet-' + (index + 2)} aria-labelledby={'da-tab-' + (index + 2)} className="da-sheet-preview">
       <h2>{item.label}</h2>
       <p>{item.detail}</p>
       <p>Esta hoja se incorporará en una siguiente etapa. Puedes explorar el primer análisis en <strong>Sesiones</strong>.</p>
@@ -212,7 +165,7 @@ export default function DimensionalAnalysisPage() {
     <div className="da-tabs" role="tablist" aria-label="Hojas de análisis dimensional" onKeyDown={moveTab}>
       {sheets.map((item, index) => <button type="button" key={item.label} role="tab" id={'da-tab-' + index}
         aria-controls={'da-sheet-' + index} aria-selected={sheet === index} tabIndex={sheet === index ? 0 : -1}
-        onClick={() => setSheet(index)}>{item.label}</button>)}
+        onClick={() => selectSheet(index)}>{item.label}</button>)}
     </div>
   </>
 

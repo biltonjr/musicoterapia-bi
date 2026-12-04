@@ -1,3 +1,7 @@
+import type { Member } from './dimensionalScope'
+
+export const sessionsPath = '/api/analisis-dimensionales/sesiones'
+
 export const sessionDimensions = [
   { label: 'Tiempo', levels: [
     ['anio', 'Año'], ['trimestre', 'Trimestre'], ['mes', 'Mes'], ['fecha', 'Fecha'],
@@ -33,34 +37,9 @@ export const drillLevels: Partial<Record<Level, Level>> = {
   genero: 'artista', artista: 'pista', lista: 'pista',
   modalidad: 'actividad', etapa: 'paciente', edad: 'paciente', sexo: 'paciente', rol: 'responsable',
 }
-export type Member = { valor: string; etiqueta: string }
-export type Choice = Member & { disponible: boolean }
-export type AnalysisFilter = Member & { nivel: FilterLevel }
-export type DrillStep = Member & { nivel: Level }
-export type Period = { desde: string; hasta: string }
-export type Scope = { period: Period | null; filters: AnalysisFilter[] }
-
-export const initialPeriod = { desde: '2022-01-01', hasta: '2024-12-31' }
+export const sessionControlGroups = [{ label: 'Filtros del corte', levels: cutControls }, ...sessionDimensions]
+export const sessionSearchLevels = new Set<FilterLevel>(['paciente', 'edad', 'fecha', 'mes', 'pista', 'lista', 'artista', 'genero', 'responsable'])
 export const initialControls: Control[] = ['escenario', 'periodo', 'modalidad', 'cdr', 'genero', 'inclusion']
-export const initialFilters: AnalysisFilter[] = [
-  { nivel: 'escenario', valor: 'HIBRIDO', etiqueta: 'Híbrido' },
-  { nivel: 'inclusion', valor: 'Incluido', etiqueta: 'Pacientes elegibles' },
-]
-
-export const controlLabels = { ...levelLabels, ...Object.fromEntries(cutControls) } as Record<Control, string>
-
-export function scopeParams({ period, filters }: Scope, omit?: FilterLevel) {
-  const params = new URLSearchParams({ escenario: 'AMBOS', poblacion: 'todos' })
-  if (period) {
-    params.set('desde', period.desde)
-    params.set('hasta', period.hasta)
-  } else {
-    params.set('todo_periodo', 'true')
-  }
-  const selections = filters.filter(filter => filter.nivel !== omit).map(filter => filter.nivel + ':' + filter.valor).sort()
-  selections.forEach(selection => params.append('filtro', selection))
-  return params
-}
 
 export const measureGroups = [
   { label: 'Experiencia', columns: [
@@ -97,8 +76,6 @@ export type MusicComparison = {
   celdas: { fila: string; columna: string; medidas: Measures }[]
   paginas_filas: number
 }
-export type Catalog = { valores: Choice[]; hay_mas: boolean }
-
 const decimals = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 })
 
 export function displayValue(value: number | null | undefined) {

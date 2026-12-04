@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Table2 } from 'lucide-react'
 import { displayValue, levelInSentence, levelLabels, measureGroups, measures } from './sessionAnalysis'
-import type { Analysis, Level, Member } from './sessionAnalysis'
+import type { Analysis, Level } from './sessionAnalysis'
+import type { Member } from './dimensionalScope'
 
 export default function SessionAnalysisResults({ data, level, page, onPage, onDrill, nextLevel }: {
   data: Analysis; level: Level; page: number; nextLevel?: Level

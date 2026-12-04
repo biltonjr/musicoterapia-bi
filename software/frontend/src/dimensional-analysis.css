@@ -166,6 +166,9 @@
 .da-kpi-formulas dl div { padding: 7px; border: 1px solid var(--da-line); border-radius: 6px; }
 .da-kpi-formulas dt { color: var(--da-ink); font-weight: 800; }
 .da-kpi-formulas dd { margin: 2px 0 0; }
+.da-adherence-summary .da-summary-groups { grid-template-columns: minmax(0, 1fr) minmax(0, 4fr); }
+.da-adherence-summary .da-kpi-grid { grid-template-columns: minmax(0, 1fr); }
+.da-adherence-summary .da-summary-group + .da-summary-group .da-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .da-levels { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 10px 0; }
 .da-levels label { flex: 0 1 157px; }
 .da-trail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--da-muted); font-size: .76rem; }
@@ -223,6 +226,20 @@
 .da-cross-pagination { margin-top: 4px; justify-content: end; }
 .da-cross-pagination button { width: 25px; height: 25px; }
 .da-detail-heading { margin: 11px 0 6px; }
+.da-adherence-visuals { grid-template-columns: minmax(0, 1.12fr) minmax(0, .95fr) minmax(0, 1.12fr); }
+.da-adherence-assignment { margin: 0 0 8px; color: var(--da-muted); font-size: .76rem; }
+.da-adherence-chart { width: 100%; min-width: 0; height: 155px; margin: auto 0; }
+.da-adherence-mix .da-donut span { font-size: .56rem; }
+.da-dose-legend { display: grid; gap: 6px; margin: 0; font-size: .71rem; }
+.da-dose-legend > div { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; }
+.da-dose-legend dt { color: var(--da-muted); }
+.da-dose-legend dt::before, .da-dose-caption span:nth-child(-n+2)::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-inline-end: 4px; border-radius: 50%; background: var(--da-swatch, var(--da-bar-fill)); }
+.da-dose-legend dd { margin: 0; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.da-dose-caption { display: flex; flex-wrap: wrap; gap: 3px 9px; }
+.da-dose-caption span:nth-child(2) { --da-swatch: var(--da-bar-contrast); }
+.da-dose-caption span:last-child { flex-basis: 100%; }
+.da-adherence-heatmap th:first-child { position: sticky; left: 0; background: var(--da-panel); }
+.da-adherence-table { min-width: 760px; }
 .da-table-scroll { min-width: 0; max-height: min(58dvh, 510px); overflow: auto; border: 1px solid var(--da-line); border-radius: 7px; }
 .da-table { width: 100%; min-width: 960px; border-spacing: 0; font-size: .79rem; font-variant-numeric: tabular-nums; }
 .da-table th, .da-table td { padding: 7px 8px; border-bottom: 1px solid var(--da-line); }
@@ -298,6 +315,7 @@
 
 @media (max-width: 840px) {
   .da-summary-groups { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .da-adherence-summary .da-summary-groups { grid-template-columns: minmax(0, 1fr); }
   .da-visuals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -315,6 +333,7 @@
   :is(.da-expand-trigger, .da-expanded-heading .da-action) span { display: none; }
   .da-levels label { flex: 1 1 120px; }
   .da-summary-group + .da-summary-group .da-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .da-adherence-summary .da-summary-group + .da-summary-group .da-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 471px) {

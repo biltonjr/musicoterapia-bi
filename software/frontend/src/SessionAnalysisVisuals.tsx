@@ -7,7 +7,8 @@ import { Activity, ChartNoAxesCombined, ChevronLeft, ChevronRight, Clock, Disc3,
 import type { CSSProperties, ReactNode } from 'react'
 import { displayValue, levelInSentence, sessionIndicators } from './sessionAnalysis'
 import type { Analysis, Level, Measures, MusicComparison } from './sessionAnalysis'
-import { sessionsPath, useSessionQuery } from './SessionAnalysisControls'
+import { sessionsPath } from './sessionAnalysis'
+import { useDimensionalQuery } from './DimensionalAnalysisControls'
 
 use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 
@@ -18,7 +19,7 @@ const purple = '#7549b9'
 export function useMusicComparison(scope: string | null) {
   const [selection, setSelection] = useState({ scope, page: 1 })
   const page = scope === selection.scope ? selection.page : 1
-  const result = useSessionQuery<MusicComparison>(scope === null ? null
+  const result = useDimensionalQuery<MusicComparison>(scope === null ? null
     : `${sessionsPath}?${scope}&filas=genero&columnas=cdr&pagina_filas=${page}`)
   return { ...result, page, onPage: (next: number) => setSelection({ scope, page: next }) }
 }

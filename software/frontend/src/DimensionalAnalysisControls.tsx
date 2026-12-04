@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, RotateCcw, X } from 'lucide-react'
-import { controlLabels, cutControls, scopeParams, sessionDimensions } from './sessionAnalysis'
-import type { Catalog, Control, FilterLevel, Member, Period, Scope } from './sessionAnalysis'
+import { scopeParams } from './dimensionalScope'
+import type { Catalog, ControlGroup, Member, Period, Scope } from './dimensionalScope'
 import { useOperationQuery } from './operations'
 
-export const sessionsPath = '/api/analisis-dimensionales/sesiones'
-
-export function useSessionQuery<T>(url: string | null) {
+export function useDimensionalQuery<T>(url: string | null) {
   const [settled, setSettled] = useState(url)
   useEffect(() => {
     const timer = window.setTimeout(() => setSettled(url), 180)
@@ -17,7 +15,7 @@ export function useSessionQuery<T>(url: string | null) {
   return url && url !== settled ? { ...query, loading: true } : query
 }
 
-const quickChoices: Partial<Record<FilterLevel, { all: string; options: Member[] }>> = {
+const quickChoices: Partial<Record<string, { all: string; options: Member[] }>> = {
   escenario: { all: 'Ambos escenarios', options: [
     { valor: 'HIBRIDO', etiqueta: 'Híbrido' }, { valor: 'SINTETICO_IA', etiqueta: 'Sintético IA' },
   ] },
@@ -29,23 +27,19 @@ const quickChoices: Partial<Record<FilterLevel, { all: string; options: Member[]
   ] },
 }
 
-const searchable = new Set<FilterLevel>(['paciente', 'edad', 'fecha', 'mes', 'pista', 'lista', 'artista', 'genero', 'responsable'])
-const controlGroups = [{ label: 'Filtros del corte', levels: cutControls }, ...sessionDimensions]
-
-function catalogUrl(scope: Scope, level: FilterLevel, search = '', page = 1) {
+function catalogUrl<L extends string>(prefix: string, scope: Scope<L>, level: L, search = '', page = 1) {
   const params = scopeParams(scope, level)
   params.set('nivel', level)
-  params.set('catalogo', 'true')
   if (search) params.set('buscar', search)
   if (page > 1) params.set('pagina', String(page))
-  return sessionsPath + '/valores?' + params
+  return prefix + params
 }
 
-function QuickControl({ level, scope, selected, ready, onChange, config }: {
-  level: FilterLevel; scope: Scope; selected: Member[]; ready: boolean
-  onChange: (values: Member[]) => void; config: NonNullable<typeof quickChoices[FilterLevel]>
+function QuickControl({ level, label, url, selected, onChange, config }: {
+  level: string; label: string; url: string | null; selected: Member[]
+  onChange: (values: Member[]) => void; config: NonNullable<typeof quickChoices[string]>
 }) {
-  const result = useSessionQuery<Catalog>(ready ? catalogUrl(scope, level) : null)
+  const result = useDimensionalQuery<Catalog>(url)
   const current = selected[0]?.valor ?? ''
   const availability = new Map(result.data?.valores.map(choice => [choice.valor, choice.disponible]))
   const options = [{ valor: '', etiqueta: config.all }, ...config.options]
@@ -53,10 +47,10 @@ function QuickControl({ level, scope, selected, ready, onChange, config }: {
   const select = (choice: Member) => onChange(choice.valor ? [choice] : [])
 
   return <>
-    {level === 'modalidad' ? <div className="da-segments" role="group" aria-label={controlLabels[level]} aria-busy={result.loading}>
+    {level === 'modalidad' ? <div className="da-segments" role="group" aria-label={label} aria-busy={result.loading}>
       {options.map(choice => <button type="button" key={choice.valor} aria-pressed={current === choice.valor}
         disabled={isDisabled(choice.valor)} onClick={() => select(choice)}>{choice.etiqueta}</button>)}
-    </div> : <select className="da-input" aria-label={controlLabels[level]} value={current} aria-busy={result.loading}
+    </div> : <select className="da-input" aria-label={label} value={current} aria-busy={result.loading}
       onChange={event => {
         const choice = options.find(option => option.valor === event.target.value)
         if (choice) select(choice)
@@ -71,14 +65,14 @@ function QuickControl({ level, scope, selected, ready, onChange, config }: {
   </>
 }
 
-function ListControl({ level, scope, selected, ready, open, onToggle, onChange }: {
-  level: FilterLevel; scope: Scope; selected: Member[]; ready: boolean; open: boolean
+function ListControl<L extends string>({ level, label, prefix, scope, selected, ready, open, searchable, onToggle, onChange }: {
+  level: L; label: string; prefix: string; scope: Scope<L>; selected: Member[]; ready: boolean; open: boolean; searchable: boolean
   onToggle: () => void; onChange: (values: Member[]) => void
 }) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const result = useSessionQuery<Catalog>(open && ready ? catalogUrl(scope, level, search.trim(), page) : null)
-  const label = controlLabels[level]
+  const optionsId = useId()
+  const result = useDimensionalQuery<Catalog>(open && ready ? catalogUrl(prefix, scope, level, search.trim(), page) : null)
   const selection = new Set(selected.map(member => member.valor))
   const toggle = (choice: Member) => onChange(selection.has(choice.valor)
     ? selected.filter(member => member.valor !== choice.valor) : [...selected, choice])
@@ -86,11 +80,11 @@ function ListControl({ level, scope, selected, ready, open, onToggle, onChange }
   return <>
     <button type="button" className="da-input da-picker-trigger" aria-label={label + ', ' +
       (selected.length ? selected.map(item => item.etiqueta).join(', ') : 'todos los valores')}
-      aria-expanded={open} aria-controls={'da-options-' + level} onClick={onToggle}>
+      aria-expanded={open} aria-controls={optionsId} onClick={onToggle}>
       <span>{selected.length === 1 ? selected[0].etiqueta : selected.length ? selected.length + ' seleccionados' : 'Todos los valores'}</span>
       <ChevronDown size={16} />
     </button>
-    {open && <div className="da-picker-options" id={'da-options-' + level}>
+    {open && <div className="da-picker-options" id={optionsId}>
       {!!selected.length && <div className="da-selection-list">
         {selected.map(member => <button type="button" key={member.valor} onClick={() => toggle(member)}
           aria-label={'Quitar ' + member.etiqueta + ' de ' + label}>
@@ -98,7 +92,7 @@ function ListControl({ level, scope, selected, ready, open, onToggle, onChange }
         </button>)}
         <button type="button" className="da-inline-action" onClick={() => onChange([])}>Limpiar selección</button>
       </div>}
-      {searchable.has(level) && <input type="search" className="da-input" value={search} maxLength={120}
+      {searchable && <input type="search" className="da-input" value={search} maxLength={120}
         aria-label={'Buscar en ' + label} placeholder="Buscar valor"
         onChange={event => { setSearch(event.target.value); setPage(1) }} />}
       {!ready && <p className="da-control-note">Completa el periodo para consultar valores.</p>}
@@ -127,23 +121,27 @@ function ListControl({ level, scope, selected, ready, open, onToggle, onChange }
   </>
 }
 
-type ControlsProps = {
-  controls: Control[]
+type ControlsProps<L extends string> = {
+  controls: readonly (L | 'periodo')[]
+  groups: readonly ControlGroup<L>[]
+  catalogPrefix: string
+  searchLevels: ReadonlySet<L>
   period: Period
-  scope: Scope
+  scope: Scope<L>
   ready: boolean
-  pinned: ReadonlyMap<FilterLevel, Member>
+  pinned: ReadonlyMap<L, Member>
   onPeriod: (period: Period) => void
-  onSelection: (level: FilterLevel, members: Member[]) => void
-  onAdd: (control: Control) => void
-  onRemove: (control: Control) => void
+  onSelection: (level: L, members: Member[]) => void
+  onAdd: (control: L | 'periodo') => void
+  onRemove: (control: L | 'periodo') => void
   onMove: (position: number, direction: -1 | 1) => void
   onReset: () => void
 }
 
-export default function SessionAnalysisControls({ controls, period, scope, ready, pinned,
-  onPeriod, onSelection, onAdd, onRemove, onMove, onReset }: ControlsProps) {
-  const [open, setOpen] = useState<FilterLevel | null>(null)
+export default function DimensionalAnalysisControls<L extends string>({ controls, groups, catalogPrefix, searchLevels, period, scope, ready, pinned,
+  onPeriod, onSelection, onAdd, onRemove, onMove, onReset }: ControlsProps<L>) {
+  const [open, setOpen] = useState<L | null>(null)
+  const labels = new Map(groups.flatMap(group => group.levels))
   return <section className="da-controls-panel" aria-label="Controles del análisis">
     <div className="da-controls-heading">
       <h2>Controles</h2>
@@ -151,11 +149,11 @@ export default function SessionAnalysisControls({ controls, period, scope, ready
         <label className="da-add-control">
           <Plus size={16} />
           <select className="da-input" aria-label="Añadir control" value="" onChange={event => {
-            const control = event.target.value as Control
+            const control = event.target.value as L | 'periodo'
             if (control) onAdd(control)
           }}>
             <option value="">Añadir control</option>
-            {controlGroups.map(group => {
+            {groups.map(group => {
               const available = group.levels.filter(([level]) => !controls.includes(level))
               return available.length > 0 && <optgroup key={group.label} label={group.label}>
                 {available.map(([level, label]) => <option key={level} value={level}>{label}</option>)}
@@ -170,8 +168,8 @@ export default function SessionAnalysisControls({ controls, period, scope, ready
     </div>
     <div className="da-controls">
       {controls.map((control, position) => {
-        const label = controlLabels[control]
-        const fixed = control === 'periodo' ? undefined : pinned.get(control)
+        const label = labels.get(control) ?? control
+        const fixed = control === 'periodo' ? undefined : pinned.get(control as L)
         const selected = scope.filters.filter(item => item.nivel === control)
         const quick = control === 'periodo' ? undefined : quickChoices[control]
 
@@ -193,11 +191,13 @@ export default function SessionAnalysisControls({ controls, period, scope, ready
             <label>Hasta<input type="date" className="da-input" value={period.hasta} min={period.desde}
               onChange={event => onPeriod({ ...period, hasta: event.target.value })} /></label>
           </div> : fixed ? <p className="da-control-note">Desglose en <strong>{fixed.etiqueta}</strong></p>
-            : quick ? <QuickControl level={control} scope={scope} ready={ready} selected={selected} config={quick}
-              onChange={members => onSelection(control, members)} />
-              : <ListControl level={control} scope={scope} ready={ready} selected={selected} open={open === control}
-                onToggle={() => setOpen(open === control ? null : control)}
-                onChange={members => onSelection(control, members)} />}
+            : quick ? <QuickControl level={control as L} label={label} selected={selected} config={quick}
+              url={ready ? catalogUrl(catalogPrefix, scope, control as L) : null}
+              onChange={members => onSelection(control as L, members)} />
+              : <ListControl level={control as L} label={label} prefix={catalogPrefix} scope={scope} ready={ready} selected={selected}
+                searchable={searchLevels.has(control as L)} open={open === control}
+                onToggle={() => setOpen(open === control ? null : control as L)}
+                onChange={members => onSelection(control as L, members)} />}
         </section>
       })}
       {!controls.length && <p className="da-control-note">Añade un control para acotar la consulta.</p>}
