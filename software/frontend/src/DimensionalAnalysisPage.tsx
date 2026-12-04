@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDownToDot, ChevronDown, ChevronLeft, ChevronRight, Filter, Maximize2, Minimize2, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowUp, Maximize2, Minimize2 } from 'lucide-react'
 import { FORM_METADATA } from './metadata'
-import { populationLabels, scenarioLabels, useOperationQuery } from './operations'
+import SessionAnalysisControls, { sessionsPath, useSessionQuery } from './SessionAnalysisControls'
 import SessionAnalysisResults from './SessionAnalysisResults'
-import { dimensions, drillLevels, initialScope, levelLabels, metrics, scopeParams } from './sessionAnalysis'
-import type { Analysis, AnalysisFilter, ColumnLevel, Level, Member, Metric, Scope } from './sessionAnalysis'
+import { dimensions, drillLevels, initialControls, initialFilters, initialPeriod, levelInSentence, measures, scopeParams } from './sessionAnalysis'
+import type { Analysis, AnalysisFilter, Control, Level, Member } from './sessionAnalysis'
 import './dimensional-analysis.css'
 
-const basePath = '/api/analisis-dimensionales/sesiones'
 const sheets = [
   { label: 'Sesiones', detail: 'Participación y respuesta a la música por sesión.' },
   { label: 'Adherencia', detail: 'Cumplimiento de la dosis de intervención por paciente y semana.' },
@@ -18,66 +17,13 @@ const sheets = [
   { label: 'Agitación por turno', detail: 'Episodios de agitación por paciente y turno asistencial.' },
 ]
 
-function LevelOptions({ disabled }: { disabled?: ColumnLevel }) {
-  return <>{dimensions.map(group => <optgroup key={group.label} label={group.label}>
-    {group.levels.map(([value, label]) => <option key={value} value={value} disabled={disabled === value}>{label}</option>)}
-  </optgroup>)}</>
-}
-
-function FilterValues({ level, scope, onSelect }: { level: Level; scope: Scope; onSelect: (filter: AnalysisFilter) => void }) {
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
-  const [page, setPage] = useState(1)
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => { setQuery(search); setPage(1) }, 280)
-    return () => window.clearTimeout(timer)
-  }, [search])
-
-  const params = scopeParams(scope)
-  params.set('nivel', level)
-  params.set('buscar', query)
-  params.set('pagina', String(page))
-  const result = useOperationQuery<{ valores: Member[]; hay_mas: boolean }>(basePath + '/valores?' + params)
-  const waiting = result.loading || query !== search
-  return <div className="da-filter-values">
-    <label>Buscar en {levelLabels[level].toLowerCase()}
-      <input type="search" value={search} onChange={event => setSearch(event.target.value)} maxLength={120}
-        placeholder="Buscar valor" />
-    </label>
-    <label>Valor
-      <select aria-label="Valor" value="" disabled={waiting || !result.data?.valores.length}
-        onChange={event => {
-          const choice = result.data?.valores.find(member => member.valor === event.target.value)
-          if (choice) onSelect({ nivel: level, ...choice })
-        }}>
-        <option value="">{waiting ? 'Cargando valores…' : result.data?.valores.length ? 'Selecciona un valor' : 'Sin valores'}</option>
-        {result.data?.valores.map(member => <option key={member.valor} value={member.valor}>{member.etiqueta}</option>)}
-      </select>
-    </label>
-    {result.error && <div role="alert" className="da-small-error">No se pudieron cargar los valores.
-      <button type="button" className="da-link-button" onClick={result.refresh}>Reintentar</button>
-    </div>}
-    {(page > 1 || result.data?.hay_mas) && <div className="da-page-control">
-      <span>Página {page}</span>
-      <button aria-label="Valores anteriores" type="button" disabled={waiting || page === 1}
-        onClick={() => setPage(page - 1)}><ChevronLeft size={16} /></button>
-      <button aria-label="Valores siguientes" type="button" disabled={waiting || !result.data?.hay_mas}
-        onClick={() => setPage(page + 1)}><ChevronRight size={16} /></button>
-    </div>}
-  </div>
-}
-
-function Sources({ metric }: { metric: Metric }) {
-  const sources = [FORM_METADATA.FR02, FORM_METADATA.FR03]
+function Sources() {
+  const sources = [FORM_METADATA.FR02, FORM_METADATA.FR03, FORM_METADATA.FR07]
   return <footer className="da-source">
-    <p><strong>Fuente</strong> Datamart · HechoSesiones, a partir de FR02 y FR03.</p>
+    <p><strong>Fuente</strong> Datamart · HechoSesiones. Los conteos pueden tener decimales por el reparto de cada participación entre las pistas reproducidas.</p>
     <details>
-      <summary>Fórmula y referencias</summary>
-      <p><strong>{metric.label}.</strong> {metric.formula}</p>
-      <p>El CDR inicial es el primer CDR válido registrado para el paciente.</p>
-      <p>Al abrir el análisis por música, el peso de cada participación se reparte según las reproducciones registradas.
-        Por eso algunas bases pueden ser fraccionarias.</p>
+      <summary>Definición de las nueve medidas y referencias</summary>
+      <dl>{measures.map(measure => <div key={measure.key}><dt>{measure.label}</dt><dd>{measure.detail}</dd></div>)}</dl>
       <ul>{sources.map(form => <li key={form.code}>
         <strong>{form.code} · {form.shortName}</strong>
         {form.sources.map(ref => <a key={ref.doiUrl} href={ref.doiUrl} target="_blank" rel="noreferrer"
@@ -87,167 +33,116 @@ function Sources({ metric }: { metric: Metric }) {
   </footer>
 }
 
-function ActiveFilters({ filters, onRemove }: { filters: AnalysisFilter[]; onRemove: (level: Level) => void }) {
-  if (!filters.length) return null
-  return <ul className="da-filter-chips" aria-label="Filtros activos">
-    {filters.map(filter => <li key={filter.nivel}>
-      <span><small>{levelLabels[filter.nivel]}</small><strong>{filter.etiqueta}</strong></span>
-      <button type="button" aria-label={'Quitar filtro de ' + levelLabels[filter.nivel]}
-        onClick={() => onRemove(filter.nivel)}><X size={14} /></button>
-    </li>)}
-  </ul>
-}
-
 function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) => void }) {
-  const [scope, setScope] = useState(initialScope)
-  const [rowLevel, setRowLevel] = useState<Level>('genero')
-  const [columnLevel, setColumnLevel] = useState<ColumnLevel>('cdr')
-  const [metric, setMetric] = useState(metrics[0])
-  const [filterLevel, setFilterLevel] = useState<Level | ''>('')
-  const [rowPage, setRowPage] = useState(1)
-  const [columnPage, setColumnPage] = useState(1)
-  const [mobilePanel, setMobilePanel] = useState<'filters' | 'settings' | null>(null)
+  const [controls, setControls] = useState<Control[]>(initialControls)
+  const [period, setPeriod] = useState(initialPeriod)
+  const [filters, setFilters] = useState(initialFilters)
+  const [level, setLevel] = useState<Level>('anio')
+  const [trail, setTrail] = useState<AnalysisFilter[]>([])
+  const [page, setPage] = useState(1)
 
-  const resetPages = useCallback(() => { setRowPage(1); setColumnPage(1) }, [])
-  const updateScope = (change: Partial<Scope>) => {
-    setScope(previous => ({ ...previous, ...change }))
-    resetPages()
-  }
-  const addFilters = useCallback((selected: AnalysisFilter[]) => {
-    setScope(previous => ({
-      ...previous, filters: [...previous.filters.filter(filter => !selected.some(item => item.nivel === filter.nivel)), ...selected],
-    }))
-    resetPages()
-  }, [resetPages])
-  const pickCell = useCallback((row: Member, column: Member) => {
-    const selected = [{ ...row, nivel: rowLevel }]
-    if (columnLevel !== 'ninguna') selected.push({ ...column, nivel: columnLevel })
-    addFilters(selected)
-  }, [rowLevel, columnLevel, addFilters])
-  const reset = () => {
-    setScope(initialScope)
-    setRowLevel('genero')
-    setColumnLevel('cdr')
-    setMetric(metrics[0])
-    setFilterLevel('')
-    resetPages()
-  }
-
-  const validPeriod = Boolean(scope.desde && scope.hasta && scope.desde <= scope.hasta)
+  const dimension = dimensions.find(group => group.levels.some(([value]) => value === level))!
+  const pinned = new Map(trail.map(step => [step.nivel, step]))
+  const scopedPeriod = controls.includes('periodo') ? period : null
+  const ready = !scopedPeriod || Boolean(scopedPeriod.desde && scopedPeriod.hasta && scopedPeriod.desde <= scopedPeriod.hasta)
+  const scope = { period: scopedPeriod, filters: [...filters.filter(filter => !pinned.has(filter.nivel)), ...trail] }
   const params = scopeParams(scope)
-  params.set('filas', rowLevel)
-  params.set('columnas', columnLevel)
-  params.set('pagina_filas', String(rowPage))
-  params.set('pagina_columnas', String(columnPage))
-  const result = useOperationQuery<Analysis>(validPeriod ? basePath + '?' + params : null)
-  const changeRows = (level: Level) => { setRowLevel(level); resetPages() }
-  const changeColumns = (level: ColumnLevel) => { setColumnLevel(level); resetPages() }
-  const rowDrill = drillLevels[rowLevel]
-  const columnDrill = columnLevel === 'ninguna' ? undefined : drillLevels[columnLevel]
-  const axisTitle = columnLevel === 'ninguna' ? levelLabels[rowLevel] : levelLabels[rowLevel] + ' × ' + levelLabels[columnLevel]
-  const removeFilter = (level: Level) => updateScope({ filters: scope.filters.filter(filter => filter.nivel !== level) })
-  const resultBody = <>
-    {!validPeriod && <p role="alert" className="da-status">Selecciona dos fechas en orden para consultar el periodo.</p>}
-    {result.loading && <div className="da-loading" role="status">
-      <span>Consultando sesiones en el Datamart…</span>
-      <div /><div /><div />
-    </div>}
-    {result.error && <div className="da-status" role="alert">{result.error}
-      <button type="button" className="da-link-button" onClick={result.refresh}>Reintentar</button>
-    </div>}
-    {result.data && <SessionAnalysisResults data={result.data} metric={metric} rowLevel={rowLevel}
-      columnLevel={columnLevel} onPick={pickCell} rowPage={rowPage} columnPage={columnPage}
-      onRowPage={setRowPage} onColumnPage={setColumnPage} />}
-    <Sources metric={metric} />
-  </>
+  params.set('filas', level)
+  params.set('columnas', 'ninguna')
+  params.set('pagina_filas', String(page))
+  const result = useSessionQuery<Analysis>(ready ? sessionsPath + '?' + params : null)
+  const nextLevel = drillLevels[level]
+
+  function groupBy(value: Level) {
+    setLevel(value)
+    setTrail([])
+    setPage(1)
+  }
+
+  function removeControl(control: Control) {
+    setControls(items => items.filter(item => item !== control))
+    setFilters(items => items.filter(item => item.nivel !== control))
+    setPage(1)
+  }
+
+  function moveControl(position: number, direction: -1 | 1) {
+    setControls(items => {
+      const reordered = [...items]
+      const target = position + direction
+      if (target < 0 || target >= reordered.length) return items
+      const [item] = reordered.splice(position, 1)
+      reordered.splice(target, 0, item)
+      return reordered
+    })
+  }
+
+  function drill(member: Member) {
+    if (!nextLevel) return
+    setTrail(steps => [...steps, { ...member, nivel: level }])
+    setLevel(nextLevel)
+    setPage(1)
+  }
+
+  function goUp() {
+    const parent = trail.at(-1)
+    if (!parent) return
+    setLevel(parent.nivel)
+    setTrail(steps => steps.slice(0, -1))
+    setPage(1)
+  }
+
+  function reset() {
+    setControls(initialControls)
+    setFilters(initialFilters)
+    setPeriod(initialPeriod)
+    groupBy('anio')
+  }
 
   return <div className="da-workspace">
-    <aside className="da-sidebar da-filters" aria-label="Filtros del análisis">
-      <h2><Filter size={17} /> Filtros</h2>
-      <button type="button" className="da-side-toggle" aria-controls="da-filter-controls" aria-expanded={mobilePanel === 'filters'}
-        onClick={() => setMobilePanel(mobilePanel === 'filters' ? null : 'filters')}>
-        <Filter size={17} /> Filtros{scope.filters.length ? ' (' + scope.filters.length + ')' : ''}<ChevronDown size={16} />
-      </button>
-      <div id="da-filter-controls" className="da-sidebar-controls" data-open={mobilePanel === 'filters'}>
-        <label>Escenario
-          <select value={scope.escenario} onChange={event => updateScope({ escenario: event.target.value as Scope['escenario'] })}>
-            <option value="HIBRIDO">{scenarioLabels.HIBRIDO}</option>
-            <option value="SINTETICO_IA">{scenarioLabels.SINTETICO_IA}</option>
-            <option value="AMBOS">Ambos escenarios</option>
-          </select>
-        </label>
-        {scope.escenario === 'AMBOS' && <p className="da-note da-scenario-note">
-          La vista combina los dos escenarios. Elige Escenario en filas o columnas para verlos por separado.
-        </p>}
-        <label>Población
-          <select value={scope.poblacion} onChange={event => updateScope({ poblacion: event.target.value as Scope['poblacion'] })}>
-            {Object.entries(populationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <div className="da-dates">
-          <label>Desde<input type="date" value={scope.desde} max={scope.hasta} required
-            onChange={event => updateScope({ desde: event.target.value })} /></label>
-          <label>Hasta<input type="date" value={scope.hasta} min={scope.desde} required
-            onChange={event => updateScope({ hasta: event.target.value })} /></label>
-        </div>
-        <div className="da-filter-section">
-          <label>Añadir filtro
-            <select value={filterLevel} disabled={!validPeriod} onChange={event => setFilterLevel(event.target.value as Level | '')}>
-              <option value="">Seleccionar nivel</option>
-              <LevelOptions />
-            </select>
-          </label>
-          {filterLevel && validPeriod && <FilterValues key={filterLevel} level={filterLevel} scope={scope}
-            onSelect={filter => { addFilters([filter]); setFilterLevel('') }} />}
-          <ActiveFilters filters={scope.filters} onRemove={removeFilter} />
-        </div>
-        <button type="button" className="da-link-button da-reset" onClick={reset}><RotateCcw size={15} /> Restablecer vista</button>
-      </div>
-    </aside>
-
-    <aside className="da-sidebar da-settings" aria-label="Configuración del cruce">
-      <h2><SlidersHorizontal size={17} /> Configurar cruce</h2>
-      <button type="button" className="da-side-toggle" aria-controls="da-axis-controls" aria-expanded={mobilePanel === 'settings'}
-        onClick={() => setMobilePanel(mobilePanel === 'settings' ? null : 'settings')}>
-        <SlidersHorizontal size={17} /> Configurar cruce<ChevronDown size={16} />
-      </button>
-      <div id="da-axis-controls" className="da-sidebar-controls" data-open={mobilePanel === 'settings'}>
-        <label>Medida
-          <select aria-label="Medida" value={metric.id} onChange={event => setMetric(metrics.find(item => item.id === event.target.value) ?? metrics[0])}>
-            {metrics.map(item => <option key={item.id} value={item.id}>{item.id.split('_')[0]} · {item.label}</option>)}
-          </select>
-        </label>
-        <label>Filas
-          <select aria-label="Filas" value={rowLevel} onChange={event => changeRows(event.target.value as Level)}>
-            <LevelOptions disabled={columnLevel} />
-          </select>
-        </label>
-        {rowDrill && rowDrill !== columnLevel && <button type="button" className="da-link-button da-drill"
-          onClick={() => changeRows(rowDrill)}><ArrowDownToDot size={15} /> Bajar a {levelLabels[rowDrill].toLowerCase()}</button>}
-        <label>Columnas
-          <select aria-label="Columnas" value={columnLevel} onChange={event => changeColumns(event.target.value as ColumnLevel)}>
-            <option value="ninguna">Sin segundo nivel</option>
-            <LevelOptions disabled={rowLevel} />
-          </select>
-        </label>
-        {columnDrill && columnDrill !== rowLevel && <button type="button" className="da-link-button da-drill"
-          onClick={() => changeColumns(columnDrill)}><ArrowDownToDot size={15} /> Bajar a {levelLabels[columnDrill].toLowerCase()}</button>}
-        <p className="da-note">Elige los niveles para agrupar las participaciones. Pulsa un resultado para usarlo como filtro.</p>
-      </div>
-    </aside>
+    <SessionAnalysisControls controls={controls} period={period} scope={scope} ready={ready} pinned={pinned}
+      onPeriod={value => { setPeriod(value); setPage(1) }}
+      onSelection={(name, members) => {
+        setFilters(items => [...items.filter(item => item.nivel !== name), ...members.map(member => ({ ...member, nivel: name }))])
+        setPage(1)
+      }}
+      onAdd={control => { setControls(items => [...items, control]); setPage(1) }}
+      onRemove={removeControl} onMove={moveControl} onReset={reset} />
 
     <section className="da-results" aria-busy={result.loading} aria-labelledby="da-result-title">
       <header className="da-result-heading">
         <div>
-          <h2 id="da-result-title">{metric.label}</h2>
-          <p>{axisTitle}</p>
+          <h2 id="da-result-title">Sesiones por {levelInSentence(level)}</h2>
+          <p>Una fila por {levelInSentence(level)} con las nueve medidas del corte.</p>
         </div>
-        <button type="button" className="da-view-toggle da-expand-trigger" aria-label="Ampliar análisis" aria-haspopup="dialog"
+        <button type="button" className="da-action da-expand-trigger" aria-label="Ampliar análisis" aria-haspopup="dialog"
           onClick={event => onExpand(event.currentTarget)}><Maximize2 size={16} /> <span>Ampliar</span></button>
       </header>
-      {resultBody}
+      <div className="da-levels" aria-label="Nivel de análisis">
+        <label>Dimensión<select className="da-input" value={dimension.label} onChange={event => {
+          const group = dimensions.find(item => item.label === event.target.value)
+          if (group) groupBy(group.levels[0][0])
+        }}>
+          {dimensions.map(item => <option key={item.label} value={item.label}>{item.label}</option>)}
+        </select></label>
+        <label>Nivel<select className="da-input" value={level} onChange={event => groupBy(event.target.value as Level)}>
+          {dimension.levels.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        {!!trail.length && <div className="da-trail">
+          <span>{trail.map(step => step.etiqueta).join(' › ')}</span>
+          <button type="button" className="da-action" onClick={goUp}><ArrowUp size={15} /> Subir nivel</button>
+        </div>}
+      </div>
+      {!ready && <p className="da-status" role="alert">Selecciona dos fechas en orden para consultar el periodo.</p>}
+      {result.loading && <div className="da-loading" role="status">
+        <span>Consultando sesiones en el Datamart…</span><div /><div /><div />
+      </div>}
+      {result.error && <div className="da-status" role="alert">{result.error}
+        <button type="button" className="da-inline-action" onClick={result.refresh}>Reintentar</button>
+      </div>}
+      {result.data && <SessionAnalysisResults data={result.data} level={level} page={page} onPage={setPage}
+        nextLevel={nextLevel} onDrill={drill} />}
+      <Sources />
     </section>
-
   </div>
 }
 
@@ -318,7 +213,7 @@ export default function DimensionalAnalysisPage() {
       onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
       <header className="da-result-heading da-expanded-heading">
         <h2 id="da-expanded-title">Análisis dimensionales</h2>
-        <button type="button" className="da-view-toggle" aria-label="Salir de la vista ampliada"
+        <button type="button" className="da-action" aria-label="Salir de la vista ampliada"
           onClick={() => dialog.current?.close()}><Minimize2 size={16} /> <span>Reducir</span></button>
       </header>
       <div ref={expandedSlot} className="da-expanded-body" />
