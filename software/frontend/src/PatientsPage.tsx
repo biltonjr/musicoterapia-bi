@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Brain, FileText, X } from 'lucide-react'
-import { usePageAIContext } from './AppContext'
+import { Brain, FileText, Sparkles, X } from 'lucide-react'
+import { useAppContext, usePageAIContext } from './AppContext'
 import { useSession } from './Auth'
 import { ALZHEIMER_LEVELS, getAlzheimerLevelInfo } from './metadata'
 import type { AlzheimerLevel } from './metadata'
@@ -106,6 +106,7 @@ function programValues(form: FormData) {
 }
 
 export default function PatientsPage() {
+  const { openAIDrawer } = useAppContext()
   const { user, request } = useSession()
   const { registrar_altas, registrar_perfil_clinico: canViewClinical,
     registrar_preferencias: canViewPreferences } = user.permisos
@@ -328,8 +329,12 @@ export default function PatientsPage() {
       <header className="patient-ficha-dialog-header">
         <div><h2 id="patient-ficha-heading">{patient?.codigo_paciente ?? 'Ficha del paciente'}</h2>
           {patient && <p>{scenarioLabels[patient.escenario]}</p>}</div>
-        <button type="button" className="patient-dialog-close" aria-label="Cerrar ficha"
-          onClick={() => setSelected(null)}><X size={19} aria-hidden="true" /></button>
+        <div className="patient-dialog-actions">
+          <button type="button" className="ai-trigger-btn" disabled={!patient}
+            onClick={event => openAIDrawer(event.currentTarget)}><Sparkles size={15} /> Analizar con IA</button>
+          <button type="button" className="patient-dialog-close" aria-label="Cerrar ficha"
+            onClick={() => setSelected(null)}><X size={19} aria-hidden="true" /></button>
+        </div>
       </header>
       <div className="patient-ficha-dialog-body">
         {notice && <p className="patient-dialog-notice patient-dialog-state" role="status">{notice}</p>}

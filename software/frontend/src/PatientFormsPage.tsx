@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, BookOpen, Brain, CalendarDays, ClipboardList, Database, ExternalLink, FileText, Lock, Music2, Quote, X } from 'lucide-react'
+import { Activity, BookOpen, Brain, CalendarDays, ClipboardList, Database, ExternalLink, FileText, Lock, Music2, Quote, Sparkles, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAppContext, usePageAIContext } from './AppContext'
 import { ALZHEIMER_LEVELS, FORM_METADATA, getAlzheimerLevelInfo } from './metadata'
@@ -549,7 +549,7 @@ function AlzheimerProfileCard({ profile }: { profile: AlzheimerProfile }) {
 }
 
 export default function PatientFormsPage() {
-  const { demoMode } = useAppContext()
+  const { demoMode, openAIDrawer } = useAppContext()
   const [scenario, setScenario] = useState<Scenario>('HIBRIDO')
   const [levelFilter, setLevelFilter] = useState<AlzheimerLevel>('TODOS')
   const [search, setSearch] = useState('')
@@ -618,24 +618,26 @@ export default function PatientFormsPage() {
   )
 
   const aiContext = useMemo(() => {
-    if (!summary.data) return null
-    const p = summary.data.paciente
+    const patientSummary = summary.data
+    const form = detail.data
+    if (!canLoadForm || !patientSummary || !form) return null
+    const p = patientSummary.paciente
     const formMeta = FORM_METADATA[activeForm]
-    const activeRecords = detail.data?.registros ?? []
+    const activeRecords = form.registros
     return {
       pageTitle: `Formularios de Pacientes · ${p.codigo_paciente} · ${activeForm}`,
       summary: `Paciente ${p.codigo_paciente} (${scenarioLabels[p.escenario]}) · Formulario activo: ${activeForm} — ${formMeta.name}`,
       fullData: {
         paciente: p,
-        nivel_alzheimer: summary.data.perfil_alzheimer ?? null,
-        conteo_formularios_oltp: summary.data.formularios,
+        nivel_alzheimer: patientSummary.perfil_alzheimer ?? null,
+        conteo_formularios_oltp: patientSummary.formularios,
         formulario_actual: {
           codigo: activeForm,
           nombre: formMeta.name,
-          total_registros: detail.data?.total ?? 0,
-          pagina: detail.data?.pagina ?? 1,
-          resumen_paciente: detail.data?.resumen_paciente ?? null,
-          perfil_genetico: detail.data?.perfil_genetico ?? null,
+          total_registros: form.total,
+          pagina: form.pagina,
+          resumen_paciente: form.resumen_paciente ?? null,
+          perfil_genetico: form.perfil_genetico ?? null,
           registros_visibles: activeRecords.slice(0, 25),
         },
       },
@@ -643,12 +645,12 @@ export default function PatientFormsPage() {
         {
           id: 'resumen_paciente',
           label: `Resumen y nivel de Alzheimer de ${p.codigo_paciente}`,
-          data: { paciente: p, nivel_alzheimer: summary.data.perfil_alzheimer ?? null, conteo_formularios: summary.data.formularios },
+          data: { paciente: p, nivel_alzheimer: patientSummary.perfil_alzheimer ?? null, conteo_formularios: patientSummary.formularios },
         },
         {
           id: activeForm,
-          label: `${activeForm} · ${formMeta.name} (${detail.data?.total ?? 0} reg.)`,
-          data: detail.data ?? { codigo: activeForm, nombre: formMeta.name },
+          label: `${activeForm} · ${formMeta.name} (${form.total} reg.)`,
+          data: form,
         },
         ...(activeRecords.length > 0 ? [{
           id: 'ultimos_5',
@@ -662,7 +664,7 @@ export default function PatientFormsPage() {
         '¿Qué vacíos, registros no evaluables o alertas operativas se observan en este paciente?',
       ],
     }
-  }, [summary.data, activeForm, detail.data])
+  }, [canLoadForm, summary.data, activeForm, detail.data])
 
   usePageAIContext(aiContext)
 
@@ -775,8 +777,12 @@ export default function PatientFormsPage() {
           <h2 id="forms-dialog-heading">{summary.data?.paciente.codigo_paciente ?? 'Detalle de formularios'}</h2>
           {summary.data && <p>{scenarioLabels[summary.data.paciente.escenario]} · Ingreso al programa {summary.data.paciente.fecha_ingreso_programa}</p>}
         </div>
-        <button type="button" className="forms-dialog-close" aria-label="Cerrar formularios"
-          onClick={() => formsDialog.current?.close()}><X size={18} /></button>
+        <div className="patient-dialog-actions">
+          <button type="button" className="ai-trigger-btn" disabled={!aiContext}
+            onClick={event => openAIDrawer(event.currentTarget)}><Sparkles size={15} /> Analizar con IA</button>
+          <button type="button" className="forms-dialog-close" aria-label="Cerrar formularios"
+            onClick={() => formsDialog.current?.close()}><X size={18} /></button>
+        </div>
       </header>
 
       <div className="forms-dialog-body">

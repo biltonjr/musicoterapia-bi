@@ -64,6 +64,19 @@ Para probar el formato de despliegue en el mismo equipo, ejecutar `npm run build
 
 Los hechos de apoyo para el tablero K1–K7 (`HechoRespuestaDiaria`, `HechoTurnoDiario`, `HechoPuntajeValido`) y la dosis de K4 en segundos ya están integrados en `../scripts/Datamart_Ejecutar.ps1` (pasos `01`, `04` y `07b`). Solo si se parte de un Datamart anterior sin `07b`, ejecutar [`005_datamart_indicadores.sql`](database/migrations/005_datamart_indicadores.sql).
 
+## Pruebas
+
+Desde `software/`, con las dependencias del backend instaladas, ejecuta:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path backend).Path
+python -m unittest discover -s backend/tests
+```
+
+Para incluir las pruebas con el Datamart cargado, define `MUSICOTERAPIA_TEST_DATAMART=1` en esa sesión antes de ejecutar `unittest`. Las pruebas consultan el corte inicial, las páginas del cruce Paciente × Pista y la consistencia de K1 y K6.
+
+Desde `software/frontend/`, ejecuta `npm ci`, `npx playwright install chromium` y `npm run test:e2e`. La suite usa respuestas sintéticas de la API, incluida la respuesta del proveedor de IA. Si ya tienes Chrome instalado, puedes definir `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` y omitir la instalación de Chromium.
+
 ## Desplegar en Vercel con Azure SQL
 
 Desde la raíz del repositorio, `vercel deploy --prod` compila React y publica la interfaz y FastAPI en el mismo origen. Configurar estas variables sensibles en el proyecto de Vercel y volver a desplegar tras modificarlas.

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Check, Copy, Layers, ListChecks, Send, Settings, Sparkles, X } from 'lucide-react'
@@ -24,25 +25,33 @@ const providerLabel: Record<string, string> = {
 }
 
 export default function AIDrawer({ onOpenSettings }: { onOpenSettings: () => void }) {
+  const { aiDrawerTrigger } = useAppContext()
+  if (!aiDrawerTrigger) return null
+  return createPortal(
+    <AnalysisDialog trigger={aiDrawerTrigger} onOpenSettings={onOpenSettings} />,
+    aiDrawerTrigger.closest('dialog') ?? document.body,
+  )
+}
+
+function AnalysisDialog({ trigger, onOpenSettings }: { trigger: HTMLElement; onOpenSettings: () => void }) {
   const { request } = useSession()
-  const { aiDrawerOpen, setAIDrawerOpen, pageAIContext, aiSettings } = useAppContext()
+  const { closeAIDrawer, pageAIContext, aiSettings } = useAppContext()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const pendingAnalysis = useRef<AbortController | null>(null)
 
   const [scope, setScope] = useState<'pagina_completa' | 'seleccion'>('pagina_completa')
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [selectedIds, setSelectedIds] = useState(() => pageAIContext?.items.slice(0, 2).map(item => item.id) ?? [])
   const [question, setQuestion] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<AnalyzeResponse | null>(null)
   const [copied, setCopied] = useState(false)
 
-  // Reset selected element IDs when active page changes
-  useEffect(() => {
-    setSelectedIds(pageAIContext?.items.slice(0, 2).map(item => item.id) ?? [])
-    setScope('pagina_completa')
-    setError('')
-  }, [pageAIContext?.pageTitle])
-
-  if (!aiDrawerOpen) return null
+  useLayoutEffect(() => {
+    const element = dialog.current
+    if (element && !element.open) element.showModal()
+  }, [])
+  useEffect(() => () => pendingAnalysis.current?.abort(), [])
 
   const items = pageAIContext?.items ?? []
 
@@ -51,7 +60,7 @@ export default function AIDrawer({ onOpenSettings }: { onOpenSettings: () => voi
   }
 
   async function runAnalysis(promptOverride?: string) {
-    if (loading) return
+    if (pendingAnalysis.current) return
     if (!pageAIContext) {
       setError('Aún no hay datos cargados en esta página para analizar.')
       return
@@ -67,11 +76,14 @@ export default function AIDrawer({ onOpenSettings }: { onOpenSettings: () => voi
       : Object.fromEntries(chosenItems.map(item => [item.label, item.data]))
 
     const finalQuestion = (promptOverride ?? question).trim()
+    const controller = new AbortController()
+    pendingAnalysis.current = controller
     setLoading(true)
     setError('')
     try {
       const response = await request('/api/ia/analizar', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           pagina: pageAIContext.pageTitle,
@@ -86,11 +98,14 @@ export default function AIDrawer({ onOpenSettings }: { onOpenSettings: () => voi
         }),
       })
       const data = await readOperation<AnalyzeResponse>(response)
-      setResult(data)
+      if (!controller.signal.aborted) setResult(data)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo generar el análisis por IA.')
+      if (!controller.signal.aborted) {
+        setError(cause instanceof Error ? cause.message : 'No se pudo generar el análisis por IA.')
+      }
     } finally {
-      setLoading(false)
+      pendingAnalysis.current = null
+      if (!controller.signal.aborted) setLoading(false)
     }
   }
 
@@ -105,15 +120,19 @@ export default function AIDrawer({ onOpenSettings }: { onOpenSettings: () => voi
     }
   }
 
-  return <div className="ai-backdrop" role="dialog" aria-modal="true" aria-label="Análisis por IA"
-    onClick={event => { if (event.target === event.currentTarget) setAIDrawerOpen(false) }}>
+  return <dialog ref={dialog} className="ai-backdrop" aria-label="Análisis por IA"
+    onClose={() => {
+      closeAIDrawer()
+      if (trigger.isConnected) trigger.focus({ preventScroll: true })
+    }}
+    onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
     <aside className="ai-drawer">
       <header className="ai-drawer-header">
         <div>
           <h2><Sparkles size={17} /> Análisis por IA</h2>
           <p>{pageAIContext ? pageAIContext.pageTitle : 'Esperando datos visibles en la página'}</p>
         </div>
-        <button type="button" className="ai-close-btn" aria-label="Cerrar panel de IA" onClick={() => setAIDrawerOpen(false)}>
+        <button type="button" className="ai-close-btn" aria-label="Cerrar panel de IA" onClick={() => dialog.current?.close()}>
           <X size={18} />
         </button>
       </header>
@@ -127,7 +146,7 @@ export default function AIDrawer({ onOpenSettings }: { onOpenSettings: () => voi
             type="button"
             className="operation-text"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}
-            onClick={() => { setAIDrawerOpen(false); onOpenSettings() }}
+            onClick={() => { closeAIDrawer(); onOpenSettings() }}
           >
             <Settings size={13} /> Cambiar proveedor / API key
           </button>
@@ -252,5 +271,5 @@ export default function AIDrawer({ onOpenSettings }: { onOpenSettings: () => voi
         )}
       </div>
     </aside>
-  </div>
+  </dialog>
 }

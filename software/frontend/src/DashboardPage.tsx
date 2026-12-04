@@ -809,7 +809,7 @@ function ExperienceTrendPanel({ reports }: { reports: Dashboard[] }) {
 
 export default function DashboardPage() {
   const { user } = useSession()
-  const { demoMode, thresholds, hasCustomThresholds, setAIDrawerOpen } = useAppContext()
+  const { demoMode, thresholds, hasCustomThresholds, openAIDrawer } = useAppContext()
   const [draft, setDraft] = useState<Filters>(initialFilters)
   const [applied, setApplied] = useState<Filters>(initialFilters)
 
@@ -924,7 +924,7 @@ export default function DashboardPage() {
         </p>
       </div>
       {!!reports.length && (
-        <button type="button" className="ai-trigger-btn" onClick={() => setAIDrawerOpen(true)}>
+        <button type="button" className="ai-trigger-btn" onClick={event => openAIDrawer(event.currentTarget)}>
           <Sparkles size={14} /> Analizar métricas con IA
         </button>
       )}

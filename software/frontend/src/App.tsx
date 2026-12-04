@@ -35,7 +35,7 @@ type Section = keyof typeof sections
 
 export default function App() {
   const { user, signOut, signingOut, signOutError } = useSession()
-  const { demoMode, toggleDemoMode, setAIDrawerOpen } = useAppContext()
+  const { demoMode, toggleDemoMode, openAIDrawer } = useAppContext()
   const { ver_tablero, ver_fr04, registrar_sesiones, registrar_altas, registrar_perfil_clinico, registrar_preferencias } = user.permisos
   const allowed: Record<Section, boolean> = {
     dashboard: ver_tablero,
@@ -93,7 +93,7 @@ export default function App() {
             <button
               type="button"
               className="ai-trigger-btn"
-              onClick={() => setAIDrawerOpen(true)}
+              onClick={event => openAIDrawer(event.currentTarget)}
             >
               <Sparkles size={14} />
               Analizar con IA

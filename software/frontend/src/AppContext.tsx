@@ -39,8 +39,9 @@ type AppContextValue = {
   aiSettings: AISettings
   updateAISettings: (next: Partial<AISettings>) => void
   resetAISettings: () => void
-  aiDrawerOpen: boolean
-  setAIDrawerOpen: (open: boolean) => void
+  aiDrawerTrigger: HTMLElement | null
+  openAIDrawer: (trigger: HTMLElement) => void
+  closeAIDrawer: () => void
   pageAIContext: PageAIContext | null
   setPageAIContext: (ctx: PageAIContext | null) => void
 }
@@ -122,7 +123,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [demoMode, setDemoModeState] = useState<boolean>(loadDemoMode)
   const [thresholds, setThresholds] = useState<ThresholdMap>(loadThresholds)
   const [aiSettings, setAISettings] = useState<AISettings>(loadAISettings)
-  const [aiDrawerOpen, setAIDrawerOpen] = useState(false)
+  const [aiDrawerTrigger, openAIDrawer] = useState<HTMLElement | null>(null)
+  const closeAIDrawer = useCallback(() => openAIDrawer(null), [])
   const [pageAIContext, setPageAIContext] = useState<PageAIContext | null>(null)
 
   const setDemoMode = useCallback((value: boolean) => {
@@ -228,15 +230,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     aiSettings,
     updateAISettings,
     resetAISettings,
-    aiDrawerOpen,
-    setAIDrawerOpen,
+    aiDrawerTrigger,
+    openAIDrawer,
+    closeAIDrawer,
     pageAIContext,
     setPageAIContext,
   }), [
     demoMode, setDemoMode, toggleDemoMode,
     thresholds, updateThreshold, resetThreshold, resetAllThresholds, hasCustomThresholds,
     aiSettings, updateAISettings, resetAISettings,
-    aiDrawerOpen, pageAIContext,
+    aiDrawerTrigger, closeAIDrawer, pageAIContext,
   ])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

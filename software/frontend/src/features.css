@@ -789,15 +789,36 @@
 .ai-backdrop {
   position: fixed;
   inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   background: rgba(15, 28, 46, 0.42);
-  z-index: 60;
+  color: inherit;
+}
+
+.ai-backdrop[open] {
   display: flex;
   justify-content: flex-end;
 }
 
+.ai-backdrop::backdrop { background: transparent; }
+
+.patient-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
 .ai-drawer {
   width: min(560px, 100vw);
-  height: 100vh;
+  height: 100%;
   background: #fff;
   box-shadow: -8px 0 32px rgba(15, 28, 46, 0.2);
   display: flex;

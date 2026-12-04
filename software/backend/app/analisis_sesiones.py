@@ -28,46 +28,49 @@ VALUES_PER_PAGE = 24
 class LevelColumns(NamedTuple):
     value: str
     label: str
+    dimension: str | None
 
 
-def level(column: str, label: str | None = None, *, size: int = 64, label_size: int | None = None) -> LevelColumns:
-    value = f"COALESCE(CONVERT(nvarchar({size}), {column}), N'__sin_dato__')"
-    text = f"COALESCE(CONVERT(nvarchar({label_size or size}), {label or column}), N'Sin dato')"
-    return LevelColumns(value, text)
+def level(dimension: str, column: str, label: str | None = None, *, size: int = 64,
+          label_size: int | None = None, expression: str | None = None) -> LevelColumns:
+    source = expression or f"{dimension}.{column}"
+    value = f"COALESCE(CONVERT(nvarchar({size}), {source}), N'__sin_dato__')"
+    text = f"COALESCE(CONVERT(nvarchar({label_size or size}), {label or source}), N'Sin dato')"
+    return LevelColumns(value, text, dimension)
 
 
 LEVELS: dict[Level, LevelColumns] = {
-    "paciente": level("p.idPaciente", "p.CodigoPaciente", label_size=120),
-    "sexo": level("p.Sexo"),
-    "edad": level("p.EdadPrimeraVisita"),
-    "grupo_edad": level("p.GrupoEdad"),
-    "etapa": level("p.EtapaCognitiva", size=100),
-    "cdr": level("p.CdrInicial", "CASE WHEN p.CdrInicial IS NULL THEN N'Sin CDR' "
+    "paciente": level("p", "idPaciente", "p.CodigoPaciente", label_size=120),
+    "sexo": level("p", "Sexo"),
+    "edad": level("p", "EdadPrimeraVisita"),
+    "grupo_edad": level("p", "GrupoEdad"),
+    "etapa": level("p", "EtapaCognitiva", size=100),
+    "cdr": level("p", "CdrInicial", "CASE WHEN p.CdrInicial IS NULL THEN N'Sin CDR' "
                  "WHEN p.CdrInicial=0.5 THEN N'CDR 0,5' "
                  "ELSE CONCAT(N'CDR ', CONVERT(int, p.CdrInicial)) END"),
-    "diagnostico": level("p.Diagnostico", size=400),
-    "medicacion": level("p.TomaMedicacion"),
-    "centro": level("p.CentroAtencion", size=400),
-    "escenario": level("p.Escenario", "CASE p.Escenario WHEN N'HIBRIDO' THEN N'Híbrido' ELSE N'Sintético IA' END"),
-    "inclusion": level("p.Inclusion"),
-    "fecha": level("CONVERT(char(10), t.idTiempo, 23)"),
-    "semana_iso": level("t.SemanaIso"),
-    "anio_iso": level("t.AnioIso"),
-    "mes": level("t.Mes"),
-    "trimestre": level("t.Trimestre"),
-    "anio": level("t.Anio"),
-    "pista": level("m.idCancion", "CASE WHEN m.idCancion=0 THEN m.Pista ELSE CONCAT(m.Pista, N' · ', m.Artista) END",
+    "diagnostico": level("p", "Diagnostico", size=400),
+    "medicacion": level("p", "TomaMedicacion"),
+    "centro": level("p", "CentroAtencion", size=400),
+    "escenario": level("p", "Escenario", "CASE p.Escenario WHEN N'HIBRIDO' THEN N'Híbrido' ELSE N'Sintético IA' END"),
+    "inclusion": level("p", "Inclusion"),
+    "fecha": level("t", "idTiempo", expression="CONVERT(char(10), t.idTiempo, 23)"),
+    "semana_iso": level("t", "SemanaIso"),
+    "anio_iso": level("t", "AnioIso"),
+    "mes": level("t", "Mes"),
+    "trimestre": level("t", "Trimestre"),
+    "anio": level("t", "Anio"),
+    "pista": level("m", "idCancion", "CASE WHEN m.idCancion=0 THEN m.Pista ELSE CONCAT(m.Pista, N' · ', m.Artista) END",
                   label_size=1603),
-    "lista": level("m.idListaReproduccion", "CASE WHEN m.idListaReproduccion=0 THEN N'Sin lista documentada' ELSE m.ListaReproduccion END",
+    "lista": level("m", "idListaReproduccion", "CASE WHEN m.idListaReproduccion=0 THEN N'Sin lista documentada' ELSE m.ListaReproduccion END",
                   label_size=400),
-    "artista": level("m.Artista", size=600),
-    "genero": level("m.Genero", size=240),
-    "publicacion": level("m.AnioPublicacion"),
-    "decada": level("NULLIF(m.Decada, N's')"),
-    "actividad": level("i.Actividad"),
-    "modalidad": level("i.Modalidad"),
-    "responsable": level("c.idUsuarioSistema", "c.CodigoResponsable", label_size=100),
-    "rol": level("c.Rol"),
+    "artista": level("m", "Artista", size=600),
+    "genero": level("m", "Genero", size=240),
+    "publicacion": level("m", "AnioPublicacion"),
+    "decada": level("m", "Decada", expression="NULLIF(m.Decada, N's')"),
+    "actividad": level("i", "Actividad"),
+    "modalidad": level("i", "Modalidad"),
+    "responsable": level("c", "idUsuarioSistema", "c.CodigoResponsable", label_size=100),
+    "rol": level("c", "Rol"),
 }
 
 MEASURES = {
@@ -82,14 +85,14 @@ MEASURES = {
     "con_agitacion": "SesionesConPuntajeAgitacion",
 }
 
-JOINS = """
-FROM dbo.HechoSesiones h
-JOIN dbo.DimPaciente p ON p.KeyPaciente=h.KeyPaciente
-JOIN dbo.DimTiempo t ON t.KeyTiempo=h.KeyTiempo
-JOIN dbo.DimMusica m ON m.KeyMusica=h.KeyMusica
-JOIN dbo.DimIntervencion i ON i.KeyIntervencion=h.KeyIntervencion
-JOIN dbo.DimCuidador c ON c.KeyCuidador=h.KeyCuidador
-"""
+TOTAL_COLUMN = LevelColumns("N'total'", "N'Total'", None)
+DIMENSION_JOINS = {
+    "p": "JOIN dbo.DimPaciente p ON p.KeyPaciente=h.KeyPaciente",
+    "t": "JOIN dbo.DimTiempo t ON t.KeyTiempo=h.KeyTiempo",
+    "m": "JOIN dbo.DimMusica m ON m.KeyMusica=h.KeyMusica",
+    "i": "JOIN dbo.DimIntervencion i ON i.KeyIntervencion=h.KeyIntervencion",
+    "c": "JOIN dbo.DimCuidador c ON c.KeyCuidador=h.KeyCuidador",
+}
 
 
 class SessionScope(BaseModel):
@@ -143,20 +146,26 @@ router = APIRouter(
 )
 
 
-def where_clause(scope: SessionScope, omit: Level | None = None):
+def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: Level | None = None):
+    dimensions = {"t", *(axis.dimension for axis in axes)}
     conditions = ["t.idTiempo BETWEEN ? AND ?"]
     params = [scope.desde, scope.hasta]
     if scope.escenario != "AMBOS":
+        dimensions.add("p")
         conditions.append("p.Escenario=?")
         params.append(scope.escenario)
     if scope.poblacion == "incluidos":
+        dimensions.add("p")
         conditions.append("p.Inclusion=N'Incluido'")
     for item in scope.filtro:
         name, _, value = item.partition(":")
         if name != omit:
-            conditions.append(f"{LEVELS[name].value}=?")
+            level_columns = LEVELS[name]
+            dimensions.add(level_columns.dimension)
+            conditions.append(f"{level_columns.value}=?")
             params.append(value)
-    return "WHERE " + " AND ".join(conditions), params
+    joins = "\n".join(join for alias, join in DIMENSION_JOINS.items() if alias in dimensions)
+    return f"FROM dbo.HechoSesiones h\n{joins}\nWHERE " + " AND ".join(conditions), params
 
 
 def query_datamart(sql: str, params):
@@ -170,11 +179,12 @@ def query_datamart(sql: str, params):
 
 @router.get("/valores")
 def session_values(scope: Annotated[SessionValues, Query()]):
-    value, label = LEVELS[scope.nivel]
-    where, params = where_clause(scope, omit=scope.nivel)
+    axis = LEVELS[scope.nivel]
+    value, label = axis.value, axis.label
+    fact, params = scoped_fact(scope, axis, omit=scope.nivel)
     rows = query_datamart(f"""
         SELECT {value} AS valor, MIN({label}) AS etiqueta
-        {JOINS} {where}
+        {fact}
           AND (?=N'' OR CHARINDEX(?, {label}) > 0)
         GROUP BY {value}
         ORDER BY etiqueta, valor
@@ -186,9 +196,9 @@ def session_values(scope: Annotated[SessionValues, Query()]):
 
 @router.get("")
 def session_analysis(scope: Annotated[SessionAnalysis, Query()]):
-    row_value, row_label = LEVELS[scope.filas]
-    column_value, column_label = LEVELS.get(scope.columnas, LevelColumns("N'total'", "N'Total'"))
-    where, params = where_clause(scope)
+    row_axis = LEVELS[scope.filas]
+    column_axis = LEVELS.get(scope.columnas, TOTAL_COLUMN)
+    fact, params = scoped_fact(scope, row_axis, column_axis)
     fact_columns = ", ".join(f"h.{column} AS {alias}" for alias, column in MEASURES.items())
     sums = ", ".join(f"SUM({alias}) AS {alias}" for alias in MEASURES)
     measures = ", ".join(MEASURES)
@@ -201,16 +211,16 @@ def session_analysis(scope: Annotated[SessionAnalysis, Query()]):
     rows = query_datamart(f"""
         SET NOCOUNT ON;
         WITH datos AS (
-            SELECT {row_value} AS fila, {row_label} AS etiqueta_fila,
-                   {column_value} AS columna, {column_label} AS etiqueta_columna, {fact_columns}
-            {JOINS} {where}
+            SELECT {row_axis.value} AS fila, {row_axis.label} AS etiqueta_fila,
+                   {column_axis.value} AS columna, {column_axis.label} AS etiqueta_columna, {fact_columns}
+            {fact}
         )
         SELECT fila, columna, MIN(etiqueta_fila) AS etiqueta_fila,
                MIN(etiqueta_columna) AS etiqueta_columna, GROUPING(fila) AS es_total, {sums}
         INTO #analisis_sesiones
         FROM datos
         GROUP BY GROUPING SETS ((fila, columna), ())
-        OPTION (MAXDOP 2, HASH JOIN);
+        OPTION (MAXDOP 2);
 
         SELECT fila, MIN(etiqueta_fila) AS etiqueta,
                ROW_NUMBER() OVER (ORDER BY MIN(etiqueta_fila), fila) AS posicion
