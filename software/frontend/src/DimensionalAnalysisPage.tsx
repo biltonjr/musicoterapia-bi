@@ -13,6 +13,8 @@ import type { Analysis, FilterLevel, Level } from './sessionAnalysis'
 import './dimensional-analysis.css'
 
 const AdherenceSheet = lazy(() => import('./AdherenceSheet'))
+const EvaluationSheet = lazy(() => import('./EvaluationSheet'))
+const additionalSheets = [AdherenceSheet, EvaluationSheet]
 
 const sheets = [
   { label: 'Sesiones', detail: 'Participación y respuesta a la música por sesión.' },
@@ -99,7 +101,7 @@ function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) =>
 
 export default function DimensionalAnalysisPage() {
   const [sheet, setSheet] = useState(0)
-  const [adherenceOpened, setAdherenceOpened] = useState(false)
+  const [opened, setOpened] = useState<number[]>([])
   const [workspace] = useState(() => document.createElement('div'))
   const inlineSlot = useRef<HTMLDivElement>(null)
   const expandedSlot = useRef<HTMLDivElement>(null)
@@ -129,7 +131,7 @@ export default function DimensionalAnalysisPage() {
   }
 
   function selectSheet(index: number) {
-    if (index === 1) setAdherenceOpened(true)
+    if (index > 0 && index <= additionalSheets.length && !opened.includes(index)) setOpened([...opened, index])
     setSheet(index)
   }
 
@@ -150,13 +152,16 @@ export default function DimensionalAnalysisPage() {
     <div role="tabpanel" id="da-sheet-0" aria-labelledby="da-tab-0" hidden={sheet !== 0}>
       <SessionsSheet onExpand={expand} />
     </div>
-    <div role="tabpanel" id="da-sheet-1" aria-labelledby="da-tab-1" hidden={sheet !== 1}>
-      {adherenceOpened && <Suspense fallback={<div className="da-loading" role="status">Abriendo Adherencia…</div>}>
-        <AdherenceSheet active={sheet === 1} onExpand={expand} />
-      </Suspense>}
-    </div>
-    {sheets.slice(2).map((item, index) => <section key={item.label} role="tabpanel" hidden={sheet !== index + 2}
-      id={'da-sheet-' + (index + 2)} aria-labelledby={'da-tab-' + (index + 2)} className="da-sheet-preview">
+    {additionalSheets.map((Sheet, offset) => {
+      const index = offset + 1
+      return <div key={index} role="tabpanel" id={'da-sheet-' + index} aria-labelledby={'da-tab-' + index} hidden={sheet !== index}>
+        {opened.includes(index) && <Suspense fallback={<div className="da-loading" role="status">Abriendo {sheets[index].label}…</div>}>
+          <Sheet active={sheet === index} onExpand={expand} />
+        </Suspense>}
+      </div>
+    })}
+    {sheets.slice(3).map((item, index) => <section key={item.label} role="tabpanel" hidden={sheet !== index + 3}
+      id={'da-sheet-' + (index + 3)} aria-labelledby={'da-tab-' + (index + 3)} className="da-sheet-preview">
       <h2>{item.label}</h2>
       <p>{item.detail}</p>
       <p>Esta hoja se incorporará en una siguiente etapa. Puedes explorar el primer análisis en <strong>Sesiones</strong>.</p>
