@@ -301,20 +301,39 @@
   font-variant-numeric: tabular-nums;
 }
 
+.indicators .filter-card {
+  container: indicator-filters / inline-size;
+}
+
 .indicators .indicator-filters-extended {
-  grid-template-columns: 1.05fr 1.05fr 1.2fr 0.9fr 0.9fr auto;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 0;
 }
 
-@media (max-width: 1200px) {
+.indicators .indicator-filters-extended > :is(label, button) {
+  min-width: 0;
+  grid-column: auto;
+}
+
+.indicators .indicator-filters-extended :is(input, select) {
+  width: 100%;
+}
+
+@container indicator-filters (min-width: 360px) {
+  .indicators .indicator-filters-extended {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container indicator-filters (min-width: 565px) {
   .indicators .indicator-filters-extended {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 640px) {
+@container indicator-filters (min-width: 1000px) {
   .indicators .indicator-filters-extended {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, .9fr) auto;
   }
 }
 
