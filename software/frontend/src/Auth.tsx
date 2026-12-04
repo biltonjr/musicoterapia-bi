@@ -9,6 +9,7 @@ type User = {
   solo_lectura: boolean
   permisos: {
     ver_tablero: boolean
+    ver_respuesta: boolean
     ver_fr04: boolean
     ver_ficha_fr04?: boolean
     editar_fr04: boolean
