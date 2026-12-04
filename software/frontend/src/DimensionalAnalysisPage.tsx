@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowDownToDot, ChevronDown, ChevronLeft, ChevronRight, Filter, Maximize2, Minimize2, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { FORM_METADATA } from './metadata'
 import { populationLabels, scenarioLabels, useOperationQuery } from './operations'
@@ -97,7 +98,7 @@ function ActiveFilters({ filters, onRemove }: { filters: AnalysisFilter[]; onRem
   </ul>
 }
 
-function SessionsSheet() {
+function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) => void }) {
   const [scope, setScope] = useState(initialScope)
   const [rowLevel, setRowLevel] = useState<Level>('genero')
   const [columnLevel, setColumnLevel] = useState<ColumnLevel>('cdr')
@@ -106,9 +107,6 @@ function SessionsSheet() {
   const [rowPage, setRowPage] = useState(1)
   const [columnPage, setColumnPage] = useState(1)
   const [mobilePanel, setMobilePanel] = useState<'filters' | 'settings' | null>(null)
-  const [expanded, setExpanded] = useState(false)
-  const resultDialog = useRef<HTMLDialogElement>(null)
-  const expandTrigger = useRef<HTMLButtonElement>(null)
 
   const resetPages = useCallback(() => { setRowPage(1); setColumnPage(1) }, [])
   const updateScope = (change: Partial<Scope>) => {
@@ -244,39 +242,44 @@ function SessionsSheet() {
           <h2 id="da-result-title">{metric.label}</h2>
           <p>{axisTitle}</p>
         </div>
-        <button ref={expandTrigger} type="button" className="da-view-toggle" aria-label="Ampliar análisis" aria-haspopup="dialog"
-          onClick={() => {
-            resultDialog.current?.showModal()
-            setExpanded(true)
-          }}><Maximize2 size={16} /> <span>Ampliar</span></button>
+        <button type="button" className="da-view-toggle da-expand-trigger" aria-label="Ampliar análisis" aria-haspopup="dialog"
+          onClick={event => onExpand(event.currentTarget)}><Maximize2 size={16} /> <span>Ampliar</span></button>
       </header>
       {resultBody}
     </section>
 
-    <dialog ref={resultDialog} className="da-result-dialog" aria-labelledby="da-expanded-title"
-      onClose={() => {
-        setExpanded(false)
-        expandTrigger.current?.focus({ preventScroll: true })
-      }}
-      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
-      <header className="da-result-heading da-expanded-heading">
-        <div>
-          <h2 id="da-expanded-title">{metric.label}</h2>
-          <p>{axisTitle} · {scope.escenario === 'AMBOS' ? 'Ambos escenarios' : scenarioLabels[scope.escenario]}</p>
-        </div>
-        <button type="button" className="da-view-toggle" aria-label="Salir de la vista ampliada"
-          onClick={() => resultDialog.current?.close()}><Minimize2 size={16} /> <span>Reducir</span></button>
-      </header>
-      {expanded && <div className="da-expanded-body" aria-busy={result.loading}>
-        <ActiveFilters filters={scope.filters} onRemove={removeFilter} />
-        {resultBody}
-      </div>}
-    </dialog>
   </div>
 }
 
 export default function DimensionalAnalysisPage() {
   const [sheet, setSheet] = useState(0)
+  const [workspace] = useState(() => document.createElement('div'))
+  const inlineSlot = useRef<HTMLDivElement>(null)
+  const expandedSlot = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const expandTrigger = useRef<HTMLButtonElement>(null)
+
+  useLayoutEffect(() => {
+    inlineSlot.current?.append(workspace)
+  }, [workspace])
+
+  function expand(trigger: HTMLButtonElement) {
+    if (!inlineSlot.current || !expandedSlot.current || !dialog.current) return
+    expandTrigger.current = trigger
+    inlineSlot.current.style.minHeight = inlineSlot.current.offsetHeight + 'px'
+    dialog.current.showModal()
+    expandedSlot.current.append(workspace)
+  }
+
+  function restore() {
+    const slot = inlineSlot.current
+    if (!slot) return
+    slot.append(workspace)
+    slot.style.minHeight = ''
+    const trigger = expandTrigger.current
+    const focusTarget = trigger?.closest('[hidden]') ? slot.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]') : trigger
+    focusTarget?.focus({ preventScroll: true })
+  }
 
   function moveTab(event: KeyboardEvent<HTMLDivElement>) {
     const target = { ArrowLeft: (sheet + sheets.length - 1) % sheets.length,
@@ -287,13 +290,13 @@ export default function DimensionalAnalysisPage() {
     event.currentTarget.querySelectorAll('button')[target]?.focus()
   }
 
-  return <div className="da-page">
+  const content = <>
     <header className="da-title">
       <h1>Análisis dimensionales</h1>
       <p>Explora las participaciones de musicoterapia por dimensión y nivel.</p>
     </header>
     <div role="tabpanel" id="da-sheet-0" aria-labelledby="da-tab-0" hidden={sheet !== 0}>
-      <SessionsSheet />
+      <SessionsSheet onExpand={expand} />
     </div>
     {sheets.slice(1).map((item, index) => <section key={item.label} role="tabpanel" hidden={sheet !== index + 1}
       id={'da-sheet-' + (index + 1)} aria-labelledby={'da-tab-' + (index + 1)} className="da-sheet-preview">
@@ -307,5 +310,19 @@ export default function DimensionalAnalysisPage() {
         aria-controls={'da-sheet-' + index} aria-selected={sheet === index} tabIndex={sheet === index ? 0 : -1}
         onClick={() => setSheet(index)}>{item.label}</button>)}
     </div>
+  </>
+
+  return <div className="da-page">
+    <div ref={inlineSlot} />
+    <dialog ref={dialog} className="da-workspace-dialog" aria-labelledby="da-expanded-title" onClose={restore}
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+      <header className="da-result-heading da-expanded-heading">
+        <h2 id="da-expanded-title">Análisis dimensionales</h2>
+        <button type="button" className="da-view-toggle" aria-label="Salir de la vista ampliada"
+          onClick={() => dialog.current?.close()}><Minimize2 size={16} /> <span>Reducir</span></button>
+      </header>
+      <div ref={expandedSlot} className="da-expanded-body" />
+    </dialog>
+    {createPortal(content, workspace)}
   </div>
 }
