@@ -30,24 +30,24 @@ class LevelColumns(NamedTuple):
     label: str
 
 
-def level(column: str, label: str | None = None) -> LevelColumns:
-    value = f"COALESCE(CONVERT(nvarchar(1000), {column}), N'__sin_dato__')"
-    text = f"COALESCE(CONVERT(nvarchar(1000), {label or column}), N'Sin dato')"
+def level(column: str, label: str | None = None, *, size: int = 64, label_size: int | None = None) -> LevelColumns:
+    value = f"COALESCE(CONVERT(nvarchar({size}), {column}), N'__sin_dato__')"
+    text = f"COALESCE(CONVERT(nvarchar({label_size or size}), {label or column}), N'Sin dato')"
     return LevelColumns(value, text)
 
 
 LEVELS: dict[Level, LevelColumns] = {
-    "paciente": level("p.idPaciente", "p.CodigoPaciente"),
+    "paciente": level("p.idPaciente", "p.CodigoPaciente", label_size=120),
     "sexo": level("p.Sexo"),
     "edad": level("p.EdadPrimeraVisita"),
     "grupo_edad": level("p.GrupoEdad"),
-    "etapa": level("p.EtapaCognitiva"),
+    "etapa": level("p.EtapaCognitiva", size=100),
     "cdr": level("p.CdrInicial", "CASE WHEN p.CdrInicial IS NULL THEN N'Sin CDR' "
                  "WHEN p.CdrInicial=0.5 THEN N'CDR 0,5' "
                  "ELSE CONCAT(N'CDR ', CONVERT(int, p.CdrInicial)) END"),
-    "diagnostico": level("p.Diagnostico"),
+    "diagnostico": level("p.Diagnostico", size=400),
     "medicacion": level("p.TomaMedicacion"),
-    "centro": level("p.CentroAtencion"),
+    "centro": level("p.CentroAtencion", size=400),
     "escenario": level("p.Escenario", "CASE p.Escenario WHEN N'HIBRIDO' THEN N'Híbrido' ELSE N'Sintético IA' END"),
     "inclusion": level("p.Inclusion"),
     "fecha": level("CONVERT(char(10), t.idTiempo, 23)"),
@@ -56,15 +56,17 @@ LEVELS: dict[Level, LevelColumns] = {
     "mes": level("t.Mes"),
     "trimestre": level("t.Trimestre"),
     "anio": level("t.Anio"),
-    "pista": level("m.idCancion", "CASE WHEN m.idCancion=0 THEN m.Pista ELSE CONCAT(m.Pista, N' · ', m.Artista) END"),
-    "lista": level("m.idListaReproduccion", "CASE WHEN m.idListaReproduccion=0 THEN N'Sin lista documentada' ELSE m.ListaReproduccion END"),
-    "artista": level("m.Artista"),
-    "genero": level("m.Genero"),
+    "pista": level("m.idCancion", "CASE WHEN m.idCancion=0 THEN m.Pista ELSE CONCAT(m.Pista, N' · ', m.Artista) END",
+                  label_size=1603),
+    "lista": level("m.idListaReproduccion", "CASE WHEN m.idListaReproduccion=0 THEN N'Sin lista documentada' ELSE m.ListaReproduccion END",
+                  label_size=400),
+    "artista": level("m.Artista", size=600),
+    "genero": level("m.Genero", size=240),
     "publicacion": level("m.AnioPublicacion"),
     "decada": level("NULLIF(m.Decada, N's')"),
     "actividad": level("i.Actividad"),
     "modalidad": level("i.Modalidad"),
-    "responsable": level("c.idUsuarioSistema", "c.CodigoResponsable"),
+    "responsable": level("c.idUsuarioSistema", "c.CodigoResponsable", label_size=100),
     "rol": level("c.Rol"),
 }
 
@@ -182,10 +184,6 @@ def session_values(scope: Annotated[SessionValues, Query()]):
     return {"valores": rows[:VALUES_PER_PAGE], "hay_mas": len(rows) > VALUES_PER_PAGE}
 
 
-def visible(index: int, page: int, size: int) -> bool:
-    return (page - 1) * size < index <= page * size
-
-
 @router.get("")
 def session_analysis(scope: Annotated[SessionAnalysis, Query()]):
     row_value, row_label = LEVELS[scope.filas]
@@ -193,60 +191,62 @@ def session_analysis(scope: Annotated[SessionAnalysis, Query()]):
     where, params = where_clause(scope)
     fact_columns = ", ".join(f"h.{column} AS {alias}" for alias, column in MEASURES.items())
     sums = ", ".join(f"SUM({alias}) AS {alias}" for alias in MEASURES)
+    measures = ", ".join(MEASURES)
+    empty_measures = ", ".join("NULL" for _ in MEASURES)
     row_from, row_to = (scope.pagina_filas - 1) * ROWS_PER_PAGE + 1, scope.pagina_filas * ROWS_PER_PAGE
     col_from, col_to = (scope.pagina_columnas - 1) * COLUMNS_PER_PAGE + 1, scope.pagina_columnas * COLUMNS_PER_PAGE
 
+    # Primero agrega el hecho. Después pagina los miembros de cada eje para
+    # buscar solo las celdas visibles, incluidos los cruces dispersos.
     rows = query_datamart(f"""
+        SET NOCOUNT ON;
         WITH datos AS (
             SELECT {row_value} AS fila, {row_label} AS etiqueta_fila,
                    {column_value} AS columna, {column_label} AS etiqueta_columna, {fact_columns}
             {JOINS} {where}
-        ), grupos AS (
-            SELECT fila, columna, MIN(etiqueta_fila) AS etiqueta_fila,
-                   MIN(etiqueta_columna) AS etiqueta_columna, GROUPING(fila) AS es_total, {sums}
-            FROM datos
-            GROUP BY GROUPING SETS ((fila, columna), ())
-        ), orden AS (
-            SELECT *,
-                   DENSE_RANK() OVER (PARTITION BY es_total ORDER BY etiqueta_fila, fila) AS pos_fila,
-                   DENSE_RANK() OVER (PARTITION BY es_total ORDER BY etiqueta_columna, columna) AS pos_columna,
-                   ROW_NUMBER() OVER (PARTITION BY fila ORDER BY columna) AS primera_columna,
-                   ROW_NUMBER() OVER (PARTITION BY columna ORDER BY fila) AS primera_fila
-            FROM grupos
-        ), paginado AS (
-            SELECT *,
-                   MAX(CASE WHEN es_total=0 THEN pos_fila ELSE 0 END) OVER () AS total_filas,
-                   MAX(CASE WHEN es_total=0 THEN pos_columna ELSE 0 END) OVER () AS total_columnas
-            FROM orden
         )
-        SELECT * FROM paginado
-        WHERE es_total=1
-           OR (pos_fila BETWEEN ? AND ? AND (pos_columna BETWEEN ? AND ? OR primera_columna=1))
-           OR (pos_columna BETWEEN ? AND ? AND primera_fila=1)
-        ORDER BY es_total DESC, pos_fila, pos_columna
-        OPTION (MAXDOP 1)
-    """, (*params, row_from, row_to, col_from, col_to, col_from, col_to))
+        SELECT fila, columna, MIN(etiqueta_fila) AS etiqueta_fila,
+               MIN(etiqueta_columna) AS etiqueta_columna, GROUPING(fila) AS es_total, {sums}
+        INTO #analisis_sesiones
+        FROM datos
+        GROUP BY GROUPING SETS ((fila, columna), ())
+        OPTION (MAXDOP 2, HASH JOIN);
+
+        SELECT fila, MIN(etiqueta_fila) AS etiqueta,
+               ROW_NUMBER() OVER (ORDER BY MIN(etiqueta_fila), fila) AS posicion
+        INTO #filas_sesiones
+        FROM #analisis_sesiones WHERE es_total=0 GROUP BY fila;
+
+        SELECT columna, MIN(etiqueta_columna) AS etiqueta,
+               ROW_NUMBER() OVER (ORDER BY MIN(etiqueta_columna), columna) AS posicion
+        INTO #columnas_sesiones
+        FROM #analisis_sesiones WHERE es_total=0 GROUP BY columna;
+
+        WITH filas AS (SELECT * FROM #filas_sesiones WHERE posicion BETWEEN ? AND ?),
+             columnas AS (SELECT * FROM #columnas_sesiones WHERE posicion BETWEEN ? AND ?)
+        SELECT 0 AS tipo, fila, columna, NULL AS etiqueta, 0 AS posicion,
+               (SELECT COUNT_BIG(*) FROM #filas_sesiones) AS total_filas,
+               (SELECT COUNT_BIG(*) FROM #columnas_sesiones) AS total_columnas, {measures}
+        FROM #analisis_sesiones WHERE es_total=1
+        UNION ALL
+        SELECT 1, fila, NULL, etiqueta, posicion, NULL, NULL, {empty_measures} FROM filas
+        UNION ALL
+        SELECT 2, NULL, columna, etiqueta, posicion, NULL, NULL, {empty_measures} FROM columnas
+        UNION ALL
+        SELECT 3, a.fila, a.columna, NULL, 0, NULL, NULL, {measures}
+        FROM #analisis_sesiones a
+        JOIN filas f ON f.fila=a.fila JOIN columnas c ON c.columna=a.columna
+        WHERE a.es_total=0
+        ORDER BY tipo, posicion;
+    """, (*params, row_from, row_to, col_from, col_to))
 
     total = rows[0] if rows else {**dict.fromkeys(MEASURES), "total_filas": 0, "total_columnas": 0}
-    row_headers, column_headers, cells = {}, {}, []
-    for group in rows[1:]:
-        row_index = group["pos_fila"]
-        column_index = group["pos_columna"]
-        has_row = visible(row_index, scope.pagina_filas, ROWS_PER_PAGE)
-        has_column = visible(column_index, scope.pagina_columnas, COLUMNS_PER_PAGE)
-        if has_row:
-            row_headers[row_index] = {"valor": group["fila"], "etiqueta": group["etiqueta_fila"]}
-        if has_column:
-            column_headers[column_index] = {"valor": group["columna"], "etiqueta": group["etiqueta_columna"]}
-        if has_row and has_column:
-            cells.append({"fila": group["fila"], "columna": group["columna"],
-                          "medidas": {key: group[key] for key in MEASURES}})
-
     return {
         "total": {key: total[key] for key in MEASURES},
-        "filas": [row_headers[index] for index in sorted(row_headers)],
-        "columnas": [column_headers[index] for index in sorted(column_headers)],
-        "celdas": cells,
+        "filas": [{"valor": row["fila"], "etiqueta": row["etiqueta"]} for row in rows if row["tipo"] == 1],
+        "columnas": [{"valor": row["columna"], "etiqueta": row["etiqueta"]} for row in rows if row["tipo"] == 2],
+        "celdas": [{"fila": row["fila"], "columna": row["columna"],
+                    "medidas": {key: row[key] for key in MEASURES}} for row in rows if row["tipo"] == 3],
         "paginas_filas": (total["total_filas"] + ROWS_PER_PAGE - 1) // ROWS_PER_PAGE,
         "paginas_columnas": (total["total_columnas"] + COLUMNS_PER_PAGE - 1) // COLUMNS_PER_PAGE,
     }
