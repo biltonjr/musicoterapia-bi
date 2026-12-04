@@ -147,7 +147,7 @@ router = APIRouter(
 
 
 def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: Level | None = None,
-                table: Literal["HechoSesiones", "HechoAdherencia", "HechoEvaluacionCmaiCsdd"] = "HechoSesiones"):
+                table: Literal["HechoSesiones", "HechoAdherencia", "HechoEvaluacionCmaiCsdd", "HechoEvaluacionCognitiva"] = "HechoSesiones"):
     dimensions = {axis.dimension for axis in axes}
     conditions = []
     params = []
