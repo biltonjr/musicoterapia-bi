@@ -15,15 +15,10 @@ import './dimensional-analysis.css'
 const AdherenceSheet = lazy(() => import('./AdherenceSheet'))
 const EvaluationSheet = lazy(() => import('./EvaluationSheet'))
 const MmseSheet = lazy(() => import('./MmseSheet'))
-const additionalSheets = [AdherenceSheet, EvaluationSheet, MmseSheet]
+const AgitationSheet = lazy(() => import('./AgitationSheet'))
+const additionalSheets = [AdherenceSheet, EvaluationSheet, MmseSheet, AgitationSheet]
 
-const sheets = [
-  { label: 'Sesiones', detail: 'Participación y respuesta a la música por sesión.' },
-  { label: 'Adherencia', detail: 'Cumplimiento de la dosis de intervención por paciente y semana.' },
-  { label: 'CMAI y CSDD', detail: 'Cambios en agitación y síntomas depresivos entre evaluaciones.' },
-  { label: 'MMSE', detail: 'Puntaje de la evaluación cognitiva por paciente y visita.' },
-  { label: 'Agitación por turno', detail: 'Episodios de agitación por paciente y turno asistencial.' },
-]
+const sheets = ['Sesiones', 'Adherencia', 'CMAI y CSDD', 'MMSE', 'Agitación por turno']
 
 function Sources() {
   const sources = [FORM_METADATA.FR02, FORM_METADATA.FR03, FORM_METADATA.FR07]
@@ -156,25 +151,15 @@ export default function DimensionalAnalysisPage() {
     {additionalSheets.map((Sheet, offset) => {
       const index = offset + 1
       return <div key={index} role="tabpanel" id={'da-sheet-' + index} aria-labelledby={'da-tab-' + index} hidden={sheet !== index}>
-        {opened.includes(index) && <Suspense fallback={<div className="da-loading" role="status">Abriendo {sheets[index].label}…</div>}>
+        {opened.includes(index) && <Suspense fallback={<div className="da-loading" role="status">Abriendo {sheets[index]}…</div>}>
           <Sheet active={sheet === index} onExpand={expand} />
         </Suspense>}
       </div>
     })}
-    {sheets.slice(additionalSheets.length + 1).map((item, offset) => {
-      const index = offset + additionalSheets.length + 1
-      return <section key={item.label} role="tabpanel" hidden={sheet !== index}
-        id={'da-sheet-' + index} aria-labelledby={'da-tab-' + index} className="da-sheet-preview">
-        <h2>{item.label}</h2>
-        <p>{item.detail}</p>
-        <p>Esta hoja se incorporará en una siguiente etapa. Puedes explorar el primer análisis en <strong>Sesiones</strong>.</p>
-        <button type="button" className="da-link-button" onClick={() => setSheet(0)}>Abrir Sesiones</button>
-      </section>
-    })}
     <div className="da-tabs" role="tablist" aria-label="Hojas de análisis dimensional" onKeyDown={moveTab}>
-      {sheets.map((item, index) => <button type="button" key={item.label} role="tab" id={'da-tab-' + index}
+      {sheets.map((label, index) => <button type="button" key={label} role="tab" id={'da-tab-' + index}
         aria-controls={'da-sheet-' + index} aria-selected={sheet === index} tabIndex={sheet === index ? 0 : -1}
-        onClick={() => selectSheet(index)}>{item.label}</button>)}
+        onClick={() => selectSheet(index)}>{label}</button>)}
     </div>
   </>
 

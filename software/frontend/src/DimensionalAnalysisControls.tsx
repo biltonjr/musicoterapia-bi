@@ -25,6 +25,9 @@ const quickChoices: Partial<Record<string, { all: string; options: Member[] }>> 
   modalidad: { all: 'Todas', options: [
     { valor: 'Individual', etiqueta: 'Individual' }, { valor: 'Grupal', etiqueta: 'Grupal' },
   ] },
+  turno: { all: 'Todos', options: [
+    { valor: 'MANANA', etiqueta: 'Mañana' }, { valor: 'TARDE', etiqueta: 'Tarde' }, { valor: 'NOCHE', etiqueta: 'Noche' },
+  ] },
 }
 
 function catalogUrl<L extends string>(prefix: string, scope: Scope<L>, level: L, search = '', page = 1) {
@@ -47,7 +50,7 @@ function QuickControl({ level, label, url, selected, onChange, config }: {
   const select = (choice: Member) => onChange(choice.valor ? [choice] : [])
 
   return <>
-    {level === 'modalidad' ? <div className="da-segments" role="group" aria-label={label} aria-busy={result.loading}>
+    {level === 'modalidad' || level === 'turno' ? <div className="da-segments" role="group" aria-label={label} aria-busy={result.loading}>
       {options.map(choice => <button type="button" key={choice.valor} aria-pressed={current === choice.valor}
         disabled={isDisabled(choice.valor)} onClick={() => select(choice)}>{choice.etiqueta}</button>)}
     </div> : <select className="da-input" aria-label={label} value={current} aria-busy={result.loading}
