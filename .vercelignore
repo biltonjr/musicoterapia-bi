@@ -1,0 +1,16 @@
+# El proyecto de Vercel usa software/ como raíz: se sube solo esa carpeta.
+/*
+!/software
+
+# Exclusiones dentro de software/ (las mismas de software/.vercelignore)
+software/.env
+software/.env.*
+software/.venv/
+**/node_modules/
+software/frontend/dist/
+software/frontend/tests/
+software/frontend/test-results/
+software/frontend/playwright-report/
+software/backend/tests/
+software/database/
+**/__pycache__/
