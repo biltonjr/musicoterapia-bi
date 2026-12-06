@@ -65,10 +65,13 @@ JOIN dbo.DimTiempo AS dt ON dt.idTiempo = e.fecha
 JOIN dbo.DimIntervencion AS di ON di.idActividad = r.actividad AND di.idModalidad = r.modalidad;
 GO
 
+-- El índice columnstore se desactiva durante la carga y se reconstruye comprimido al final.
+ALTER INDEX NCCI_HechoEvaluacionCognitiva ON dbo.HechoEvaluacionCognitiva DISABLE;
 TRUNCATE TABLE dbo.HechoEvaluacionCognitiva;
 INSERT dbo.HechoEvaluacionCognitiva (KeyPaciente, KeyTiempo, KeyIntervencion, PuntajeMmse, EvaluacionesConMmse,
        PacientesUltimoMmse, PuntajeUltimoMmse, PacientesConVariacionMmse, VariacionMmse)
 SELECT KeyPaciente, KeyTiempo, KeyIntervencion, PuntajeMmse, EvaluacionesConMmse,
        PacientesUltimoMmse, PuntajeUltimoMmse, PacientesConVariacionMmse, VariacionMmse
 FROM dbo.v_HechoEvaluacionCognitiva;
+ALTER INDEX NCCI_HechoEvaluacionCognitiva ON dbo.HechoEvaluacionCognitiva REBUILD;
 GO

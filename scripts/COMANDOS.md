@@ -70,9 +70,9 @@ cd C:\Users\USERJSSV\Downloads\musicoterapia-bi\scripts\06_Comparacion_Azure_Pro
 
 | Script | Qué hace | ¿Borra datos? |
 |---|---|---|
-| `Datamart_01_Definicion.sql` | Crea la base si no existe y recrea las 14 tablas: 6 dimensiones, 5 hechos y 3 hechos de apoyo de la aplicación. | Sí, todas las tablas. Solo con `-Redefinir`. |
+| `Datamart_01_Definicion.sql` | Crea la base si no existe y recrea las 14 tablas: 6 dimensiones, 5 hechos y 3 hechos de apoyo. También crea un índice columnstore no agrupado en cada uno de los 5 hechos (copia comprimida por columna que acelera las consultas de la aplicación; no cambia columnas ni filas). | Sí, todas las tablas. Solo con `-Redefinir`. |
 | `Datamart_02_Dimensiones.sql` | Vistas sobre el OLTP y `MERGE` de las 6 dimensiones: agrega miembros nuevos y actualiza los atributos que cambiaron en el OLTP (tipo 1, conserva la clave `Key*`). | No. |
-| `Datamart_03` a `Datamart_07` | Vistas y `TRUNCATE` + `INSERT` de cada hecho. | Vacía y vuelve a llenar su hecho. |
+| `Datamart_03` a `Datamart_07` | Vistas y `TRUNCATE` + `INSERT` de cada hecho. Antes de vaciarlo desactiva su índice columnstore y al final lo reconstruye comprimido. | Vacía y vuelve a llenar su hecho. |
 | `Datamart_07b_HechosIndicadores.sql` | Vistas y `TRUNCATE` + `INSERT` de los 3 hechos que usa la aplicación web. | Vacía y vuelve a llenar esos 3 hechos. |
 | `Datamart_07c_LimpiarDimensiones.sql` | Quita de las dimensiones los miembros que ya no existen en el OLTP (va después de los hechos, cuando nadie los referencia). | Solo miembros eliminados en el OLTP. |
 | `Datamart_08_Verificacion.sql` | Crea vistas `v_ver_*` y compara los KPI de los 5 hechos con los de los 3 hechos de la aplicación, el K7 por turno, el reparto y los huérfanos. | No. |

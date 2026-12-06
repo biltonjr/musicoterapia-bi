@@ -96,6 +96,8 @@ JOIN dbo.DimIntervencion AS di ON di.idActividad = r.actividad AND di.idModalida
 JOIN dbo.DimCuidador AS dc ON dc.idUsuarioSistema = r.id_responsable;
 GO
 
+-- El índice columnstore se desactiva durante la carga y se reconstruye comprimido al final.
+ALTER INDEX NCCI_HechoEvaluacionCmaiCsdd ON dbo.HechoEvaluacionCmaiCsdd DISABLE;
 TRUNCATE TABLE dbo.HechoEvaluacionCmaiCsdd;
 INSERT dbo.HechoEvaluacionCmaiCsdd (KeyPaciente, KeyTiempo, KeyMusica, KeyIntervencion, KeyCuidador,
        PuntajeCmai, EvaluacionesConCmai, PuntajeCsdd, EvaluacionesConCsdd,
@@ -108,4 +110,5 @@ SELECT KeyPaciente, KeyTiempo, KeyMusica, KeyIntervencion, KeyCuidador,
        ParesValidosCsdd, CsddBasalPar, CsddSeguimientoPar, ReduccionCsdd,
        PacientesBasalCsddMayor10, PacientesCruzanCorteCsdd
 FROM dbo.v_HechoEvaluacionCmaiCsdd;
+ALTER INDEX NCCI_HechoEvaluacionCmaiCsdd ON dbo.HechoEvaluacionCmaiCsdd REBUILD;
 GO

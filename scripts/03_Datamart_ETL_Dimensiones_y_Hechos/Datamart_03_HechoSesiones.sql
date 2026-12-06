@@ -65,6 +65,8 @@ JOIN dbo.DimCuidador AS dc ON dc.idUsuarioSistema = u.id_responsable
 GROUP BY dp.KeyPaciente, dt.KeyTiempo, dm.KeyMusica, di.KeyIntervencion, dc.KeyCuidador;
 GO
 
+-- El índice columnstore se desactiva durante la carga y se reconstruye comprimido al final.
+ALTER INDEX NCCI_HechoSesiones ON dbo.HechoSesiones DISABLE;
 TRUNCATE TABLE dbo.HechoSesiones;
 INSERT dbo.HechoSesiones (KeyPaciente, KeyTiempo, KeyMusica, KeyIntervencion, KeyCuidador,
        ParticipacionesValoradas, ParticipacionesPositivas, MinutosSesion, MinutosHastaPrimeraRespuesta,
@@ -75,4 +77,5 @@ SELECT KeyPaciente, KeyTiempo, KeyMusica, KeyIntervencion, KeyCuidador,
        SesionesConRespuesta, SesionesSinRespuesta, PuntajeAgitacionAntes, PuntajeAgitacionDespues,
        SesionesConPuntajeAgitacion
 FROM dbo.v_HechoSesiones;
+ALTER INDEX NCCI_HechoSesiones ON dbo.HechoSesiones REBUILD;
 GO

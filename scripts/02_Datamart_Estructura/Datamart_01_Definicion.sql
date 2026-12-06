@@ -275,6 +275,32 @@ CREATE TABLE dbo.HechoAgitacionPorTurno (
 );
 GO
 
+/* ======= ÍNDICES COLUMNSTORE DE LOS 5 HECHOS ======= */
+-- Copia comprimida por columna de cada hecho para acelerar las sumas de la aplicación.
+-- No cambian columnas ni filas; la clave primaria agrupada se mantiene.
+
+CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_HechoSesiones ON dbo.HechoSesiones
+    (KeyPaciente, KeyTiempo, KeyMusica, KeyIntervencion, KeyCuidador,
+     ParticipacionesValoradas, ParticipacionesPositivas, MinutosSesion, MinutosHastaPrimeraRespuesta,
+     SesionesConRespuesta, SesionesSinRespuesta, PuntajeAgitacionAntes, PuntajeAgitacionDespues, SesionesConPuntajeAgitacion);
+CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_HechoAdherencia ON dbo.HechoAdherencia
+    (KeyPaciente, KeyTiempo, KeyIntervencion, KeyCuidador,
+     SesionesPorSemana, MinutosPorSemana, PacientesEnIntervencion, PacientesQueCumplenDosis);
+CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_HechoEvaluacionCmaiCsdd ON dbo.HechoEvaluacionCmaiCsdd
+    (KeyPaciente, KeyTiempo, KeyMusica, KeyIntervencion, KeyCuidador,
+     PuntajeCmai, EvaluacionesConCmai, PuntajeCsdd, EvaluacionesConCsdd,
+     ParesValidosCmai, CmaiBasalPar, CmaiSeguimientoPar, ReduccionCmai, RespondedoresCmai,
+     ParesValidosCsdd, CsddBasalPar, CsddSeguimientoPar, ReduccionCsdd,
+     PacientesBasalCsddMayor10, PacientesCruzanCorteCsdd);
+CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_HechoEvaluacionCognitiva ON dbo.HechoEvaluacionCognitiva
+    (KeyPaciente, KeyTiempo, KeyIntervencion,
+     PuntajeMmse, EvaluacionesConMmse, PacientesUltimoMmse, PuntajeUltimoMmse, PacientesConVariacionMmse, VariacionMmse);
+CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_HechoAgitacionPorTurno ON dbo.HechoAgitacionPorTurno
+    (KeyPaciente, KeyTiempo, KeyTurno, KeyCuidador, KeyMusica, KeyIntervencion,
+     EpisodiosAgitacion, TurnosObservadosValidos, EpisodiosTrimestreInicial, TurnosTrimestreInicial,
+     EpisodiosTrimestreReciente, TurnosTrimestreReciente);
+GO
+
 /* ======= HECHOS DE APOYO PARA CONSULTAS POR PERIODO DINÁMICO (APP BI) ======= */
 
 -- Agregado diario por paciente y responsable para K1 (positivas/neutras/negativas) y K6 (latencia y sin respuesta).

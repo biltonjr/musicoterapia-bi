@@ -70,6 +70,8 @@ JOIN dbo.DimMusica AS dm ON dm.idCancion = r.id_cancion AND dm.idListaReproducci
 JOIN dbo.DimIntervencion AS di ON di.idActividad = r.actividad AND di.idModalidad = r.modalidad;
 GO
 
+-- El índice columnstore se desactiva durante la carga y se reconstruye comprimido al final.
+ALTER INDEX NCCI_HechoAgitacionPorTurno ON dbo.HechoAgitacionPorTurno DISABLE;
 TRUNCATE TABLE dbo.HechoAgitacionPorTurno;
 INSERT dbo.HechoAgitacionPorTurno (KeyPaciente, KeyTiempo, KeyTurno, KeyCuidador, KeyMusica, KeyIntervencion,
        EpisodiosAgitacion, TurnosObservadosValidos,
@@ -78,4 +80,5 @@ SELECT KeyPaciente, KeyTiempo, KeyTurno, KeyCuidador, KeyMusica, KeyIntervencion
        EpisodiosAgitacion, TurnosObservadosValidos,
        EpisodiosTrimestreInicial, TurnosTrimestreInicial, EpisodiosTrimestreReciente, TurnosTrimestreReciente
 FROM dbo.v_HechoAgitacionPorTurno;
+ALTER INDEX NCCI_HechoAgitacionPorTurno ON dbo.HechoAgitacionPorTurno REBUILD;
 GO

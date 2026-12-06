@@ -54,10 +54,13 @@ JOIN dbo.DimIntervencion AS di ON di.idActividad = s.tipo_actividad AND di.idMod
 JOIN dbo.DimCuidador AS dc ON dc.idUsuarioSistema = s.id_responsable;
 GO
 
+-- El índice columnstore se desactiva durante la carga y se reconstruye comprimido al final.
+ALTER INDEX NCCI_HechoAdherencia ON dbo.HechoAdherencia DISABLE;
 TRUNCATE TABLE dbo.HechoAdherencia;
 INSERT dbo.HechoAdherencia (KeyPaciente, KeyTiempo, KeyIntervencion, KeyCuidador,
        SesionesPorSemana, MinutosPorSemana, PacientesEnIntervencion, PacientesQueCumplenDosis)
 SELECT KeyPaciente, KeyTiempo, KeyIntervencion, KeyCuidador,
        SesionesPorSemana, MinutosPorSemana, PacientesEnIntervencion, PacientesQueCumplenDosis
 FROM dbo.v_HechoAdherencia;
+ALTER INDEX NCCI_HechoAdherencia ON dbo.HechoAdherencia REBUILD;
 GO
