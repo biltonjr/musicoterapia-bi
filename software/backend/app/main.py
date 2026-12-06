@@ -22,7 +22,8 @@ from .analisis_sesiones import router as session_analysis_router
 from .auth import UserProfile, require_dashboard, router as auth_router
 from .dashboard_cache import DashboardCache, dashboard_cache
 from .db import (
-    DB_ERRORS, PROTECTED_DATABASES, READ_ONLY, USE_AZURE, ReadOnlyDatabaseError, connection, datamart_connection, fetch_all, fetch_one,
+    DB_ERRORS, READ_ONLY, USE_AZURE, ReadOnlyDatabaseError, connection, datamart_connection, fetch_all, fetch_one,
+    is_protected_database,
 )
 from .formularios import router as forms_router
 from .fr04 import router as fr04_router
@@ -107,7 +108,7 @@ def health():
     except DB_ERRORS:
         datamart = {"estado": "no_disponible"}
     base = info["base"]
-    mode = "solo_lectura" if READ_ONLY or base.casefold() in PROTECTED_DATABASES else "registro"
+    mode = "solo_lectura" if READ_ONLY or is_protected_database(base) else "registro"
     return {"estado": "ok", "fuente": "transaccional", "base": base, "modo": mode, "transporte": info["transporte"],
             "datamart": datamart,
             "directorio_pacientes_disponible": patient_directory.snapshot is not None, "tableros_en_memoria": dashboard_cache.size()}

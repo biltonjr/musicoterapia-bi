@@ -1,4 +1,5 @@
-import { Activity, ArrowUp, ChevronLeft, ChevronRight, ClipboardCheck, Maximize2, Table2, Timer, Users } from 'lucide-react'
+import { Activity, ArrowUp, ChevronLeft, ChevronRight, ClipboardCheck, Table2, Timer, Users } from 'lucide-react'
+import DimensionalAnalysisActions from './DimensionalAnalysisActions'
 import DimensionalAnalysisControls, { useDimensionalQuery } from './DimensionalAnalysisControls'
 import { defaultFilters, scopeParams, useDimensionalScope } from './dimensionalScope'
 import type { Member } from './dimensionalScope'
@@ -128,6 +129,7 @@ export default function AgitationSheet({ onExpand, active }: { onExpand: (trigge
   params.set('pagina_filas', String(page))
   const result = useDimensionalQuery<AgitationAnalysis>(active && ready ? agitationPath + '?' + params : null)
   const caption = level === 'turno' ? 'tipo de turno' : levelInSentence(level)
+  const analysis = result.data && result.data.total.turnos > 0 ? result.data : null
 
   return <div className="da-workspace">
     <DimensionalAnalysisControls {...controlState} ready={active && ready} groups={agitationControlGroups}
@@ -138,8 +140,9 @@ export default function AgitationSheet({ onExpand, active }: { onExpand: (trigge
           <h2 id="da-agitation-title">Agitación por {caption}</h2>
           <p>Episodios observados y cambio entre el primer y el último trimestre de cada paciente.</p>
         </div>
-        <button type="button" className="da-action da-expand-trigger" aria-label="Ampliar análisis" aria-haspopup="dialog"
-          onClick={event => onExpand(event.currentTarget)}><Maximize2 size={16} /> <span>Ampliar</span></button>
+        <DimensionalAnalysisActions title={'Agitación por ' + caption} scope={scope} level={level}
+          levelLabel={caption} page={page} data={analysis} onExpand={onExpand}
+          indicators={analysis ? { K7: analysis.comparacion, episodios_por_turno: observedRate(analysis.total) } : null} />
       </header>
       <div className="da-levels" aria-label="Nivel de análisis">
         <label>Dimensión<select className="da-input" value={dimension.label} onChange={event => {

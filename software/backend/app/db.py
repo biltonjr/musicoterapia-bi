@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 from contextlib import closing, contextmanager
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -21,15 +22,17 @@ AZURE_DATAMART = "AZURE_SQL_DATAMART_URL"
 USE_AZURE = os.getenv("VERCEL") == "1" or bool(os.getenv(AZURE_OLTP))
 READ_ONLY = USE_AZURE or os.getenv("APP_SOLO_LECTURA", "true").strip().lower() != "false"
 PROTECTED_DATABASE = "BD_Musicoterapia_Alzheimer"
-TRANSACTIONAL_DATABASE = "BD_Musicoterapia_Alzheimer"
-LEGACY_TRANSACTIONAL_DATABASE = "BD_Musicoterapia_Alzheimer_20261127"
+TRANSACTIONAL_DATABASE = PROTECTED_DATABASE
 DATAMART_DATABASE = "Datamart_Musicoterapia_Alzheimer"
-PROTECTED_DATABASES = {
-    name.casefold()
-    for name in (PROTECTED_DATABASE, LEGACY_TRANSACTIONAL_DATABASE, DATAMART_DATABASE)
-}
+PROTECTED_DATABASES = {PROTECTED_DATABASE.casefold(), DATAMART_DATABASE.casefold()}
 TRANSIENT_SQL_STATES = {"08001", "08003", "08S01", "HYT00", "HYT01"}
 logger = logging.getLogger(__name__)
+
+def is_protected_database(database: str) -> bool:
+    if database.casefold() in PROTECTED_DATABASES:
+        return True
+    return re.fullmatch(rf"{re.escape(PROTECTED_DATABASE)}_[0-9]{{8}}", database, re.IGNORECASE) is not None
+
 
 def local_connection_string(database):
     return (
@@ -149,7 +152,7 @@ def write_connection():
     with transaction(conn):
         with closing(conn.cursor()) as cursor:
             database = cursor.execute("SELECT DB_NAME()").fetchval()
-        if database.casefold() in PROTECTED_DATABASES:
+        if is_protected_database(database):
             raise ReadOnlyDatabaseError("La base final solo admite consultas desde la aplicación")
         yield conn
 

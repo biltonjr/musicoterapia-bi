@@ -1,4 +1,5 @@
-import { ArrowUp, Brain, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, ClipboardCheck, Maximize2, Table2, Users } from 'lucide-react'
+import { ArrowUp, Brain, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, ClipboardCheck, Table2, Users } from 'lucide-react'
+import DimensionalAnalysisActions from './DimensionalAnalysisActions'
 import DimensionalAnalysisControls, { useDimensionalQuery } from './DimensionalAnalysisControls'
 import { defaultFilters, scopeParams, useDimensionalScope } from './dimensionalScope'
 import type { Member } from './dimensionalScope'
@@ -129,6 +130,8 @@ export default function MmseSheet({ onExpand, active }: { onExpand: (trigger: HT
   params.set('pagina_filas', String(page))
   const result = useDimensionalQuery<MmseAnalysis>(active && ready ? mmsePath + '?' + params : null)
   const caption = levelInSentence(level)
+  const analysis = result.data && result.data.total.evaluaciones > 0 ? result.data : null
+  const stats = analysis ? mmseStats(analysis.total) : null
 
   return <div className="da-workspace">
     <DimensionalAnalysisControls {...controlState} ready={active && ready} groups={mmseControlGroups}
@@ -139,8 +142,10 @@ export default function MmseSheet({ onExpand, active }: { onExpand: (trigger: HT
           <h2 id="da-mmse-title">Evaluación cognitiva por {caption}</h2>
           <p>Puntaje MMSE de 0 a 30 y cambio entre las evaluaciones válidas del periodo.</p>
         </div>
-        <button type="button" className="da-action da-expand-trigger" aria-label="Ampliar análisis" aria-haspopup="dialog"
-          onClick={event => onExpand(event.currentTarget)}><Maximize2 size={16} /> <span>Ampliar</span></button>
+        <DimensionalAnalysisActions title={'Evaluación cognitiva (MMSE) por ' + caption} scope={scope} level={level}
+          levelLabel={caption} page={page} data={analysis} onExpand={onExpand}
+          indicators={stats ? { K5_ultimo_MMSE: stats.latest, promedio_evaluaciones: stats.average,
+            variacion_promedio: stats.change } : null} />
       </header>
       <div className="da-levels" aria-label="Nivel de análisis">
         <label>Dimensión<select className="da-input" value={dimension.label} onChange={event => {

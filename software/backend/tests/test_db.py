@@ -28,6 +28,10 @@ class ReadOnlyDatabaseTests(unittest.TestCase):
         conn.commit.assert_not_called()
         conn.close.assert_called_once()
 
+    def test_dated_project_copy_is_protected_but_test_database_can_register(self):
+        self.assertTrue(db.is_protected_database(f"{db.PROTECTED_DATABASE.lower()}_20250101"))
+        self.assertFalse(db.is_protected_database(f"{db.PROTECTED_DATABASE}_pruebas"))
+
     def test_read_connection_retries_transient_connection_failure(self):
         conn = Mock()
         failure = pyodbc.OperationalError("08001", "timeout")

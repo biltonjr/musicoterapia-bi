@@ -35,7 +35,6 @@ FORM_CATALOG: dict[str, dict[str, str]] = {
     "FR08": {"codigo": "FR08", "nombre": "Registro de episodios de agitación por turno", "origen": "OLTP"},
 }
 
-CLINICAL_FORMS = {"FR05", "FR06", "FR07"}
 FORM_ORDER: tuple[FormCode, ...] = ("FR01", "FR02", "FR03", "FR04", "FR05", "FR06", "FR07", "FR08")
 
 
@@ -301,10 +300,11 @@ def list_form_patients(
 def patient_forms_summary(patient_id: int, user: AuthenticatedUser):
     owner_only = user.alcance_datos != "GLOBAL"
     owner_id = user.id_usuario_sistema
+    allowed = set(user.permisos.fichas_lectura)
     try:
         with connection(query_timeout=15) as conn:
             patient = _check_patient_access(conn, patient_id, user)
-            alzheimer_profile = None if owner_only else read_alzheimer_profile(conn, patient_id)
+            alzheimer_profile = read_alzheimer_profile(conn, patient_id) if "FR01" in allowed else None
             counts = {
                 "FR01": fetch_one(conn, "SELECT COUNT_BIG(*) AS n FROM dbo.visita_clinica WHERE id_paciente = ?", (patient_id,))["n"],
                 "FR02": fetch_one(
@@ -387,8 +387,8 @@ def patient_forms_summary(patient_id: int, user: AuthenticatedUser):
     formularios = [
         {
             **FORM_CATALOG[code],
-            "registros": counts[code],
-            "restringido": owner_only and code in CLINICAL_FORMS,
+            "registros": counts[code] if code in allowed else 0,
+            "restringido": code not in allowed,
         }
         for code in FORM_ORDER
     ]
@@ -802,8 +802,8 @@ def patient_form_detail(
     tamano_pagina: int = Query(default=25, ge=1, le=100),
 ):
     owner_only = user.alcance_datos != "GLOBAL"
-    if owner_only and codigo in CLINICAL_FORMS:
-        raise HTTPException(status_code=403, detail="Tu rol no tiene acceso a evaluaciones clínicas individuales")
+    if codigo not in user.permisos.fichas_lectura:
+        raise HTTPException(status_code=403, detail=f"Tu rol no tiene acceso a la ficha {codigo}")
 
     try:
         with connection(query_timeout=20) as conn:

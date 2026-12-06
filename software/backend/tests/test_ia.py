@@ -118,3 +118,11 @@ class AIAnalysisTests(unittest.TestCase):
         self.assertEqual(exc.status_code, 502)
         self.assertNotIn("sk-secret-leak", exc.detail)
         self.assertEqual(fake_401.status_code, 401)
+
+
+class SensitiveContextTests(unittest.TestCase):
+    def test_genetic_profile_never_reaches_provider(self):
+        text = ia._serialize_context({"formulario": {"perfil_genetico": {"genotipo_apoe": "e4/e4"}, "registros": [{"genotipo_apoe": "e3/e4", "x": 1}]}})
+        self.assertNotIn("apoe", text.lower())
+        self.assertNotIn("perfil_genetico", text)
+        self.assertIn('"x": 1', text)

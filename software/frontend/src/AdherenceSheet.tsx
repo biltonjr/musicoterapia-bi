@@ -1,4 +1,5 @@
-import { ArrowUp, Binary, CalendarCheck, CalendarDays, Clock, Maximize2, Music2, Table2, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowUp, Binary, CalendarCheck, CalendarDays, Clock, Music2, Table2, ChevronLeft, ChevronRight } from 'lucide-react'
+import DimensionalAnalysisActions from './DimensionalAnalysisActions'
 import DimensionalAnalysisControls, { useDimensionalQuery } from './DimensionalAnalysisControls'
 import { defaultFilters, scopeParams, useDimensionalScope } from './dimensionalScope'
 import AdherenceVisuals from './AdherenceVisuals'
@@ -104,7 +105,7 @@ function AdherenceSources() {
     <p><strong>Fuente de la tabla</strong> Datamart · HechoAdherencia · Fichas FR03 y FR04.</p>
     <details>
       <summary>Grano, medidas y referencias</summary>
-      <p>Cada registro representa a un paciente en intervención durante una semana ISO. El periodo selecciona los lunes de semana. Se incluyen las semanas intermedias sin sesiones.</p>
+      <p>Cada registro representa a un paciente en intervención durante una semana ISO. Entran las semanas ISO que se superponen con el periodo, desde la semana de la fecha inicial, igual que K4 del tablero. Se incluyen las semanas intermedias sin sesiones.</p>
       <dl>{adherenceMeasures.map(({ key, label, detail }) => <div key={key}><dt>{label}</dt><dd>{detail}</dd></div>)}</dl>
       <ul>{forms.map(form => <li key={form.code}>
         <strong>{form.code} · {form.shortName}</strong>
@@ -124,6 +125,7 @@ export default function AdherenceSheet({ onExpand, active }: { onExpand: (trigge
   const result = useDimensionalQuery<AdherenceAnalysis>(active && ready ? adherencePath + '?' + params : null)
   const caption = adherenceLabels[level].toLowerCase().replace(/iso$/, 'ISO')
   const usesAssignment = assignmentLevels.has(level) || scope.filters.some(filter => assignmentLevels.has(filter.nivel))
+  const analysis = result.data?.total.en_intervencion ? result.data : null
 
   return <div className="da-workspace">
     <DimensionalAnalysisControls {...controlState} ready={active && ready} groups={adherenceControlGroups}
@@ -134,8 +136,9 @@ export default function AdherenceSheet({ onExpand, active }: { onExpand: (trigge
           <h2 id="da-adherence-title">Adherencia por {caption}</h2>
           <p>Cumple la dosis con al menos 3 sesiones y 30 minutos en una semana ISO.</p>
         </div>
-        <button type="button" className="da-action da-expand-trigger" aria-label="Ampliar análisis" aria-haspopup="dialog"
-          onClick={event => onExpand(event.currentTarget)}><Maximize2 size={16} /> <span>Ampliar</span></button>
+        <DimensionalAnalysisActions title={'Adherencia por ' + caption} scope={scope} level={level}
+          levelLabel={caption} page={page} data={analysis} onExpand={onExpand}
+          indicators={analysis ? { K4_adherencia_pct: adherenceRate(analysis.total) } : null} />
       </header>
       <div className="da-levels" aria-label="Nivel de análisis">
         <label>Dimensión<select className="da-input" value={dimension.label} onChange={event => {

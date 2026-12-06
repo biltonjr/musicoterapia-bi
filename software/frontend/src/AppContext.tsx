@@ -22,10 +22,13 @@ export type AIContextItem = {
 export type PageAIContext = {
   pageTitle: string
   summary: string
+  fullScopeLabel?: string
   fullData: unknown
   items: AIContextItem[]
   suggestedPrompts?: string[]
 }
+
+type AIDrawerState = { trigger: HTMLElement; context?: PageAIContext }
 
 type AppContextValue = {
   demoMode: boolean
@@ -39,8 +42,8 @@ type AppContextValue = {
   aiSettings: AISettings
   updateAISettings: (next: Partial<AISettings>) => void
   resetAISettings: () => void
-  aiDrawerTrigger: HTMLElement | null
-  openAIDrawer: (trigger: HTMLElement) => void
+  aiDrawer: AIDrawerState | null
+  openAIDrawer: (trigger: HTMLElement, context?: PageAIContext) => void
   closeAIDrawer: () => void
   pageAIContext: PageAIContext | null
   setPageAIContext: (ctx: PageAIContext | null) => void
@@ -123,8 +126,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [demoMode, setDemoModeState] = useState<boolean>(loadDemoMode)
   const [thresholds, setThresholds] = useState<ThresholdMap>(loadThresholds)
   const [aiSettings, setAISettings] = useState<AISettings>(loadAISettings)
-  const [aiDrawerTrigger, openAIDrawer] = useState<HTMLElement | null>(null)
-  const closeAIDrawer = useCallback(() => openAIDrawer(null), [])
+  const [aiDrawer, setAIDrawer] = useState<AIDrawerState | null>(null)
+  const openAIDrawer = useCallback((trigger: HTMLElement, context?: PageAIContext) => {
+    setAIDrawer({ trigger, context })
+  }, [])
+  const closeAIDrawer = useCallback(() => setAIDrawer(null), [])
   const [pageAIContext, setPageAIContext] = useState<PageAIContext | null>(null)
 
   const setDemoMode = useCallback((value: boolean) => {
@@ -230,7 +236,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     aiSettings,
     updateAISettings,
     resetAISettings,
-    aiDrawerTrigger,
+    aiDrawer,
     openAIDrawer,
     closeAIDrawer,
     pageAIContext,
@@ -239,7 +245,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     demoMode, setDemoMode, toggleDemoMode,
     thresholds, updateThreshold, resetThreshold, resetAllThresholds, hasCustomThresholds,
     aiSettings, updateAISettings, resetAISettings,
-    aiDrawerTrigger, closeAIDrawer, pageAIContext,
+    aiDrawer, openAIDrawer, closeAIDrawer, pageAIContext,
   ])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

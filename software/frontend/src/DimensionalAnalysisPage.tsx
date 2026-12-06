@@ -1,14 +1,15 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUp, Maximize2, Minimize2 } from 'lucide-react'
+import { ArrowUp, Minimize2 } from 'lucide-react'
 import { FORM_METADATA } from './metadata'
+import DimensionalAnalysisActions from './DimensionalAnalysisActions'
 import DimensionalAnalysisControls, { useDimensionalQuery } from './DimensionalAnalysisControls'
 import { defaultFilters, scopeParams, useDimensionalScope } from './dimensionalScope'
 import SessionAnalysisResults from './SessionAnalysisResults'
 import SessionAnalysisVisuals, { useMusicComparison } from './SessionAnalysisVisuals'
 import SessionKpiSummary from './SessionKpiSummary'
-import { drillLevels, initialControls, levelInSentence, measures, sessionControlGroups, sessionDimensions, sessionSearchLevels, sessionsPath } from './sessionAnalysis'
+import { drillLevels, initialControls, levelInSentence, measures, sessionControlGroups, sessionDimensions, sessionIndicators, sessionSearchLevels, sessionsPath } from './sessionAnalysis'
 import type { Analysis, FilterLevel, Level } from './sessionAnalysis'
 import './dimensional-analysis.css'
 
@@ -46,6 +47,9 @@ function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) =>
   params.set('columnas', 'ninguna')
   params.set('pagina_filas', String(page))
   const result = useDimensionalQuery<Analysis>(ready ? sessionsPath + '?' + params : null)
+  const caption = levelInSentence(level)
+  const analysis = result.data && result.data.paginas_filas > 0 ? result.data : null
+  const indicators = analysis ? sessionIndicators(analysis.total) : null
 
   return <div className="da-workspace">
     <DimensionalAnalysisControls {...controlState} groups={sessionControlGroups} searchLevels={sessionSearchLevels}
@@ -54,11 +58,17 @@ function SessionsSheet({ onExpand }: { onExpand: (trigger: HTMLButtonElement) =>
     <section className="da-results" aria-busy={result.loading} aria-labelledby="da-result-title">
       <header className="da-result-heading">
         <div>
-          <h2 id="da-result-title">Sesiones por {levelInSentence(level)}</h2>
-          <p>Una fila por {levelInSentence(level)} con las nueve medidas del corte.</p>
+          <h2 id="da-result-title">Sesiones por {caption}</h2>
+          <p>Una fila por {caption} con las nueve medidas del corte.</p>
         </div>
-        <button type="button" className="da-action da-expand-trigger" aria-label="Ampliar análisis" aria-haspopup="dialog"
-          onClick={event => onExpand(event.currentTarget)}><Maximize2 size={16} /> <span>Ampliar</span></button>
+        <DimensionalAnalysisActions title={'Sesiones por ' + caption} scope={scope} level={level}
+          levelLabel={caption} page={page} data={analysis} onExpand={onExpand}
+          indicators={indicators ? {
+            K1_experiencia_positiva_pct: indicators.experiencia,
+            K6_tiempo_hasta_primera_respuesta_min: indicators.primeraRespuesta,
+            sin_respuesta_pct: indicators.sinRespuesta,
+            reduccion_agitacion_breve_puntos: indicators.reduccionAgitacion,
+          } : null} />
       </header>
       <div className="da-levels" aria-label="Nivel de análisis">
         <label>Dimensión<select className="da-input" value={dimension.label} onChange={event => {

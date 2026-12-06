@@ -1,7 +1,7 @@
 """Exploración del hecho de sesiones por los niveles del informe."""
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, ClassVar, Literal, NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -148,6 +148,10 @@ router = APIRouter(
 )
 
 
+def week_monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
 def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: str | None = None,
                 table: Literal["HechoSesiones", "HechoAdherencia", "HechoEvaluacionCmaiCsdd", "HechoEvaluacionCognitiva",
                                "HechoAgitacionPorTurno"] = "HechoSesiones"):
@@ -157,7 +161,12 @@ def scoped_fact(scope: SessionScope, *axes: LevelColumns, omit: str | None = Non
     if not scope.todo_periodo:
         dimensions.add("t")
         conditions.append("t.idTiempo BETWEEN ? AND ?")
-        params.extend((scope.desde, scope.hasta))
+        if table == "HechoAdherencia":
+            # Igual que K4 del tablero: entran las semanas ISO que se superponen con el periodo,
+            # identificadas por su lunes.
+            params.extend((week_monday(scope.desde), week_monday(scope.hasta)))
+        else:
+            params.extend((scope.desde, scope.hasta))
     if scope.escenario != "AMBOS":
         dimensions.add("p")
         conditions.append("p.Escenario=?")

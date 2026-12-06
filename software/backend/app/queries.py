@@ -226,29 +226,31 @@ OPTION (MAXDOP 1, MAX_GRANT_PERCENT=1)
 
 LEVEL_AGITATION = """
 WITH trimestres AS (
-    SELECT h.KeyPaciente, p.CdrInicial, DATETRUNC(quarter, t.idTiempo) trimestre,
-           CAST(SUM(h.Episodios) AS decimal(19,9))/SUM(h.TurnosValidos) tasa
+    SELECT h.KeyPaciente, t.Trimestre AS trimestre,
+           CAST(SUM(h.Episodios) AS decimal(19,9))/NULLIF(SUM(h.TurnosValidos), 0) tasa
     FROM dbo.HechoTurnoDiario h
     JOIN dbo.DimPaciente p ON p.KeyPaciente=h.KeyPaciente
     JOIN dbo.DimTiempo t ON t.KeyTiempo=h.KeyTiempo
     JOIN dbo.DimCuidador c ON c.KeyCuidador=h.KeyCuidador
     WHERE p.Escenario=? AND (?=0 OR p.Inclusion=N'Incluido')
       AND t.idTiempo BETWEEN ? AND ? AND (?=0 OR c.idUsuarioSistema=?)
-    GROUP BY h.KeyPaciente, p.CdrInicial, DATETRUNC(quarter, t.idTiempo)
+    GROUP BY h.KeyPaciente, t.Trimestre
+    HAVING SUM(h.TurnosValidos)>0
 ), extremos AS (
     SELECT *, MIN(trimestre) OVER (PARTITION BY KeyPaciente) primero,
               MAX(trimestre) OVER (PARTITION BY KeyPaciente) ultimo
     FROM trimestres
 ), tasas AS (
-    SELECT KeyPaciente, CdrInicial,
+    SELECT KeyPaciente,
            MAX(CASE WHEN trimestre=primero THEN tasa END) inicial,
            MAX(CASE WHEN trimestre=ultimo THEN tasa END) reciente
     FROM extremos
     WHERE primero<>ultimo AND trimestre IN (primero, ultimo)
-    GROUP BY KeyPaciente, CdrInicial
+    GROUP BY KeyPaciente
 )
-SELECT CdrInicial AS cdr, COUNT_BIG(*) AS pacientes_comparables, AVG(inicial-reciente) AS reduccion
-FROM tasas
-GROUP BY CdrInicial
-OPTION (MAXDOP 1, MAX_GRANT_PERCENT=1)
+SELECT p.CdrInicial AS cdr, COUNT_BIG(*) AS pacientes_comparables, AVG(r.inicial-r.reciente) AS reduccion
+FROM tasas r
+JOIN dbo.DimPaciente p ON p.KeyPaciente=r.KeyPaciente
+GROUP BY p.CdrInicial
+OPTION (MAXDOP 1)
 """

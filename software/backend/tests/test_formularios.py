@@ -29,6 +29,11 @@ def make_user(scope="GLOBAL", user_id=1):
             registrar_preferencias=scope == "GLOBAL",
             registrar_sesiones=True,
             registrar_musica=True,
+            fichas_lectura=auth.readable_forms(
+                {"REGISTRAR_FR03", "REGISTRAR_FR08", "VER_RP01", "VER_RP04"}
+                | ({"REGISTRAR_FR01_ALTA", "VER_RP02", "VER_RP03"} if scope == "GLOBAL" else set()),
+                scope == "GLOBAL",
+            ),
         ),
     )
 
@@ -77,6 +82,22 @@ class PatientFormsTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as ctx:
                 formularios.patient_form_detail(1, code, user)
             self.assertEqual(ctx.exception.status_code, 403)
+
+    def test_readable_forms_follow_role_permissions(self):
+        terapeuta = {"REGISTRAR_FR01_ALTA", "REGISTRAR_FR01_PREF", "REGISTRAR_FR02", "REGISTRAR_FR03",
+                     "REGISTRAR_FR04", "VER_RP01", "VER_RP03"}
+        cuidador = {"REGISTRAR_FR03", "REGISTRAR_FR08", "VER_RP01", "VER_RP04"}
+        evaluador = {"REGISTRAR_FR01_CLIN", "REGISTRAR_FR05", "REGISTRAR_FR06", "REGISTRAR_FR07",
+                     "VER_RP01", "VER_RP02", "VER_RP03", "VER_RP04"}
+        self.assertEqual(auth.readable_forms(terapeuta, True), ["FR01", "FR02", "FR03", "FR04"])
+        self.assertEqual(auth.readable_forms(cuidador, False), ["FR02", "FR03", "FR08"])
+        self.assertEqual(len(auth.readable_forms(evaluador, True)), 8)
+
+    def test_propios_role_cannot_read_fr01(self):
+        user = make_user(scope="PROPIOS", user_id=7)
+        with self.assertRaises(HTTPException) as ctx:
+            formularios.patient_form_detail(1, "FR01", user)
+        self.assertEqual(ctx.exception.status_code, 403)
 
     def test_patient_form_detail_returns_code_and_name_from_oltp(self):
         user = make_user(scope="GLOBAL")

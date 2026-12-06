@@ -4,6 +4,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Check, Copy, Layers, ListChecks, Send, Settings, Sparkles, X } from 'lucide-react'
 import { useAppContext } from './AppContext'
+import type { PageAIContext } from './AppContext'
 import { useSession } from './Auth'
 import { readOperation } from './operations'
 
@@ -25,17 +26,20 @@ const providerLabel: Record<string, string> = {
 }
 
 export default function AIDrawer({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const { aiDrawerTrigger } = useAppContext()
-  if (!aiDrawerTrigger) return null
+  const { aiDrawer, pageAIContext } = useAppContext()
+  if (!aiDrawer) return null
   return createPortal(
-    <AnalysisDialog trigger={aiDrawerTrigger} onOpenSettings={onOpenSettings} />,
-    aiDrawerTrigger.closest('dialog') ?? document.body,
+    <AnalysisDialog trigger={aiDrawer.trigger} pageAIContext={aiDrawer.context ?? pageAIContext}
+      onOpenSettings={onOpenSettings} />,
+    aiDrawer.trigger.closest('dialog') ?? document.body,
   )
 }
 
-function AnalysisDialog({ trigger, onOpenSettings }: { trigger: HTMLElement; onOpenSettings: () => void }) {
+function AnalysisDialog({ trigger, pageAIContext, onOpenSettings }: {
+  trigger: HTMLElement; pageAIContext: PageAIContext | null; onOpenSettings: () => void
+}) {
   const { request } = useSession()
-  const { closeAIDrawer, pageAIContext, aiSettings } = useAppContext()
+  const { closeAIDrawer, aiSettings } = useAppContext()
   const dialog = useRef<HTMLDialogElement>(null)
   const pendingAnalysis = useRef<AbortController | null>(null)
 
@@ -164,7 +168,7 @@ function AnalysisDialog({ trigger, onOpenSettings }: { trigger: HTMLElement; onO
                   className={'ai-scope-btn' + (scope === 'pagina_completa' ? ' active' : '')}
                   onClick={() => setScope('pagina_completa')}
                 >
-                  <Layers size={15} /> Toda la página actual
+                  <Layers size={15} /> {pageAIContext.fullScopeLabel ?? 'Toda la página actual'}
                 </button>
                 <button
                   type="button"

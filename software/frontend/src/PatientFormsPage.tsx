@@ -624,6 +624,9 @@ export default function PatientFormsPage() {
     const p = patientSummary.paciente
     const formMeta = FORM_METADATA[activeForm]
     const activeRecords = form.registros
+    // Sin perfil genético (APOE) y con pocos registros: el contexto sale hacia el proveedor de IA.
+    const { perfil_genetico: _genetica, ...formSinGenetica } = form
+    const visibleRecords = activeRecords.slice(0, 10)
     return {
       pageTitle: `Formularios de Pacientes · ${p.codigo_paciente} · ${activeForm}`,
       summary: `Paciente ${p.codigo_paciente} (${scenarioLabels[p.escenario]}) · Formulario activo: ${activeForm} — ${formMeta.name}`,
@@ -637,8 +640,7 @@ export default function PatientFormsPage() {
           total_registros: form.total,
           pagina: form.pagina,
           resumen_paciente: form.resumen_paciente ?? null,
-          perfil_genetico: form.perfil_genetico ?? null,
-          registros_visibles: activeRecords.slice(0, 25),
+          registros_visibles: visibleRecords,
         },
       },
       items: [
@@ -650,7 +652,7 @@ export default function PatientFormsPage() {
         {
           id: activeForm,
           label: `${activeForm} · ${formMeta.name} (${form.total} reg.)`,
-          data: form,
+          data: { ...formSinGenetica, registros: visibleRecords },
         },
         ...(activeRecords.length > 0 ? [{
           id: 'ultimos_5',

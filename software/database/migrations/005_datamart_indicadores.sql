@@ -1,7 +1,5 @@
--- Nota: estas tablas y la regla de K4 en segundos (>= 1800 s) ya están integradas en
--- scripts/Datamart_01_Definicion.sql, scripts/Datamart_04_HechoAdherencia.sql y
--- scripts/Datamart_07b_HechosIndicadores.sql. Este script se conserva como migración
--- independiente para bases Datamart creadas previamente sin 07b.
+-- Prepara las tablas de apoyo de la aplicación y la regla de K4 en segundos (>= 1800 s).
+-- El flujo auxiliar 07b está en database/mantenimiento, separado de los scripts docentes.
 -- Ejecutar después de las dimensiones y los hechos del Datamart.
 USE [Datamart_Musicoterapia_Alzheimer];
 GO

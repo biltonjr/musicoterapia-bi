@@ -47,9 +47,9 @@ Si prefieres usar TCP (o `SQLEXPRESS`), habilita TCP/IP en **SQL Server Configur
 
 La instalación comprobada tiene `BD_Musicoterapia_Alzheimer` y `Datamart_Musicoterapia_Alzheimer`. Si ya están cargadas, puedes continuar con la configuración de `.env`.
 
-Para una instancia nueva, crea `BD_Musicoterapia_Alzheimer`, ejecuta `../scripts/OLTP_01_Definicion.sql` con `-d BD_Musicoterapia_Alzheimer`, carga los datos OLTP y ejecuta `../scripts/Datamart_Ejecutar.ps1 -Redefinir -Verificar` (que ya incluye `07b_HechosIndicadores.sql` y la regla de K4 en segundos).
+Para una instancia nueva, ejecuta desde la raíz del repositorio `python .\scripts\cargar_oltp.py local` y después `.\scripts\Refrescar-Datamart-Docente.ps1 -Inicializar`. Los comandos usan los SQL oficiales de `scripts/`.
 
-- Solo si restauraste un Datamart anterior que no incluye las tablas de `07b`, ejecuta `database/migrations/005_datamart_indicadores.sql`. El Datamart requiere compatibilidad 160 o superior porque los scripts usan `GENERATE_SERIES`. [Requisito de GENERATE_SERIES](https://learn.microsoft.com/en-us/sql/t-sql/functions/generate-series-transact-sql)
+- Para preparar un Datamart docente nuevo para la app web, ejecuta [005_datamart_indicadores.sql](database/migrations/005_datamart_indicadores.sql) después de la carga docente. Prepara los hechos de apoyo y calcula K4 en segundos. Los scripts usan `GENERATE_SERIES` y requieren compatibilidad 160 o superior. [Requisito de GENERATE_SERIES](https://learn.microsoft.com/en-us/sql/t-sql/functions/generate-series-transact-sql)
 
 ### Configurar el archivo .env
 

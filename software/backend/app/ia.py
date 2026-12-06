@@ -136,7 +136,20 @@ def _resolve_api_key(provider: ProviderId, override: SecretStr | None, base_url:
     )
 
 
+# Datos que no salen hacia el proveedor de IA aunque el cliente los envíe.
+SENSITIVE_CONTEXT_KEYS = {"perfil_genetico", "genotipo_apoe", "cantidad_alelos_apoe_e4"}
+
+
+def _strip_sensitive(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _strip_sensitive(v) for k, v in value.items() if k not in SENSITIVE_CONTEXT_KEYS}
+    if isinstance(value, list):
+        return [_strip_sensitive(v) for v in value]
+    return value
+
+
 def _serialize_context(context: Any) -> str:
+    context = _strip_sensitive(context)
     if isinstance(context, str):
         text = context
     else:

@@ -62,7 +62,7 @@ El valor predeterminado de `APP_SOLO_LECTURA` es `true`. La conexión de escritu
 
 Para probar el formato de despliegue en el mismo equipo, ejecutar `npm run build` dentro de `frontend` y reiniciar la API. FastAPI servirá la interfaz compilada en `http://localhost:8000`.
 
-Los hechos de apoyo para el tablero K1–K7 (`HechoRespuestaDiaria`, `HechoTurnoDiario`, `HechoPuntajeValido`) y la dosis de K4 en segundos ya están integrados en `../scripts/Datamart_Ejecutar.ps1` (pasos `01`, `04` y `07b`). Solo si se parte de un Datamart anterior sin `07b`, ejecutar [`005_datamart_indicadores.sql`](database/migrations/005_datamart_indicadores.sql).
+La carga docente se ejecuta con [Refrescar-Datamart-Docente.ps1](../scripts/Refrescar-Datamart-Docente.ps1). Para preparar sus tablas para el tablero web, [005_datamart_indicadores.sql](database/migrations/005_datamart_indicadores.sql) crea y llena los hechos de apoyo (`HechoRespuestaDiaria`, `HechoTurnoDiario`, `HechoPuntajeValido`) y aplica la dosis de K4 en segundos.
 
 ## Pruebas
 

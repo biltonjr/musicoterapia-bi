@@ -74,6 +74,29 @@ class Permissions(BaseModel):
     registrar_preferencias: bool
     registrar_sesiones: bool
     registrar_musica: bool
+    fichas_lectura: list[str] = Field(default_factory=list)
+
+
+# Un rol lee una ficha si la registra o si ve el reporte cuyo KPI la usa.
+FORM_READ_GRANTS = {
+    "FR01": {"REGISTRAR_FR01_ALTA", "REGISTRAR_FR01_CLIN", "REGISTRAR_FR01_PREF"},
+    "FR02": {"REGISTRAR_FR02", "VER_RP01"},
+    "FR03": {"REGISTRAR_FR03", "VER_RP01", "VER_RP03"},
+    "FR04": {"REGISTRAR_FR04", "VER_RP03"},
+    "FR05": {"REGISTRAR_FR05", "VER_RP02"},
+    "FR06": {"REGISTRAR_FR06", "VER_RP02"},
+    "FR07": {"REGISTRAR_FR07", "VER_RP02"},
+    "FR08": {"REGISTRAR_FR08", "VER_RP04"},
+}
+GLOBAL_ONLY_FORMS = {"FR01", "FR05", "FR06", "FR07"}
+
+
+def readable_forms(grants: set[str], global_access: bool) -> list[str]:
+    return [
+        code
+        for code, needed in FORM_READ_GRANTS.items()
+        if needed & grants and (global_access or code not in GLOBAL_ONLY_FORMS)
+    ]
 
 
 class UserProfile(BaseModel):
@@ -166,6 +189,7 @@ def load_profile(sql, lookup) -> UserProfile | None:
             registrar_preferencias=global_access and "REGISTRAR_FR01_PREF" in grants,
             registrar_sesiones="REGISTRAR_FR03" in grants,
             registrar_musica="REGISTRAR_FR02" in grants,
+            fichas_lectura=readable_forms(grants, global_access),
         ),
     )
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Activity, ArrowUp, ChevronLeft, ChevronRight, ClipboardCheck, Maximize2, Table2 } from 'lucide-react'
+import { Activity, ArrowUp, ChevronLeft, ChevronRight, ClipboardCheck, Table2 } from 'lucide-react'
+import DimensionalAnalysisActions from './DimensionalAnalysisActions'
 import DimensionalAnalysisControls, { useDimensionalQuery } from './DimensionalAnalysisControls'
 import { defaultFilters, scopeParams, useDimensionalScope } from './dimensionalScope'
 import type { Member } from './dimensionalScope'
@@ -102,7 +103,7 @@ function EvaluationSources() {
     <details>
       <summary>Grano, medidas y referencias</summary>
       <p>Cada evaluación se reparte entre las exposiciones registradas desde la evaluación basal. En un corte por música, intervención o cuidador, los conteos pueden ser fraccionarios.</p>
-      <p>El periodo selecciona la fecha de evaluación. Las medidas de pares se contabilizan en la fecha del último seguimiento válido registrado para cada instrumento. La evaluación basal del par puede estar fuera del periodo elegido.</p>
+      <p>El periodo selecciona la fecha de evaluación. Cada par se contabiliza en la fecha del último seguimiento válido de todo el historial del paciente, y su evaluación basal puede estar fuera del periodo elegido. En el periodo completo coincide con K2 y K3 del tablero; en un periodo parcial puede diferir, porque el tablero toma el último seguimiento dentro del periodo.</p>
       {instruments.map(instrument => <div key={instrument}>
         <strong>{instrument.toUpperCase()}</strong>
         <dl>{evaluationMeasures[instrument].map(({ key, label, detail }) => <div key={key}><dt>{label}</dt><dd>{detail}</dd></div>)}</dl>
@@ -125,6 +126,8 @@ export default function EvaluationSheet({ onExpand, active }: { onExpand: (trigg
   params.set('pagina_filas', String(page))
   const result = useDimensionalQuery<EvaluationAnalysis>(active && ready ? evaluationPath + '?' + params : null)
   const caption = levelInSentence(level)
+  const analysis = result.data && (result.data.total.evaluaciones_cmai > 0 || result.data.total.evaluaciones_csdd > 0)
+    ? result.data : null
 
   return <div className="da-workspace">
     <DimensionalAnalysisControls {...controlState} ready={active && ready} groups={evaluationControlGroups}
@@ -135,8 +138,12 @@ export default function EvaluationSheet({ onExpand, active }: { onExpand: (trigg
           <h2 id="da-evaluation-title">CMAI y CSDD por {caption}</h2>
           <p>Agitación y síntomas depresivos entre la evaluación basal y el último seguimiento válido.</p>
         </div>
-        <button type="button" className="da-action da-expand-trigger" aria-label="Ampliar análisis" aria-haspopup="dialog"
-          onClick={event => onExpand(event.currentTarget)}><Maximize2 size={16} /> <span>Ampliar</span></button>
+        <DimensionalAnalysisActions title={'CMAI y CSDD por ' + caption} scope={scope} level={level}
+          levelLabel={caption} page={page} data={analysis} onExpand={onExpand}
+          indicators={analysis ? {
+            K2_CMAI: evaluationStats(analysis.total, 'cmai'),
+            K3_CSDD: evaluationStats(analysis.total, 'csdd'),
+          } : null} />
       </header>
       <div className="da-levels" aria-label="Nivel de análisis">
         <label>Dimensión<select className="da-input" value={dimension.label} onChange={event => {
