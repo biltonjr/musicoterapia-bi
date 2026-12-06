@@ -39,8 +39,7 @@ type Dashboard = {
   k1?: Rated<{
     tasa_positiva: number | null
     positivas: number
-    neutras: number
-    negativas: number
+    no_positivas: number
     participaciones_validas: number
   }>
   k2?: Rated<{
@@ -194,8 +193,7 @@ function metricList(report: Dashboard, thresholds: ThresholdMap): Metric[] {
         : `(${fmtInt(k1.positivas)} ÷ ${fmtInt(k1.participaciones_validas)}) × 100 = ${fmtDec(k1.tasa_positiva, '%')}`,
       measures: [
         { role: 'num', roleLabel: 'Numerador', label: 'Participaciones con experiencia positiva', value: fmtInt(k1.positivas) },
-        { role: 'info', roleLabel: 'Desglose', label: 'Participaciones con experiencia neutra', value: fmtInt(k1.neutras) },
-        { role: 'info', roleLabel: 'Desglose', label: 'Participaciones con experiencia negativa', value: fmtInt(k1.negativas) },
+        { role: 'info', roleLabel: 'Desglose', label: 'Participaciones con experiencia neutra o negativa', value: fmtInt(k1.no_positivas) },
         { role: 'den', roleLabel: 'Denominador', label: 'Total de participaciones valoradas (positivas + neutras + negativas)', value: fmtInt(k1.participaciones_validas) },
       ],
     })
@@ -479,8 +477,7 @@ function IndicatorVisualChart({ id, reports, thresholds }: { id: KpiId; reports:
       const parts = id === 'K1'
         ? [
             { name: 'Positiva', color: '#159b88', values: reports.map(r => r.k1?.positivas ?? 0) },
-            { name: 'Neutra', color: '#e8b859', values: reports.map(r => r.k1?.neutras ?? 0) },
-            { name: 'Negativa', color: '#df8179', values: reports.map(r => r.k1?.negativas ?? 0) },
+            { name: 'Neutra o negativa', color: '#e8b859', values: reports.map(r => r.k1?.no_positivas ?? 0) },
           ]
         : [
             { name: 'Cumple dosis', color: '#159b88', values: reports.map(r => r.k4?.cumplen ?? 0) },

@@ -9,7 +9,7 @@ from app import indicadores, queries
 
 class DimensionalDashboardTests(unittest.TestCase):
     def test_response_uses_distinct_bases_for_experience_and_latency(self):
-        monthly = [{"mes": "2024-01", "positivas": 3, "neutras": 1, "negativas": 1,
+        monthly = [{"mes": "2024-01", "positivas": 3, "no_positivas": 2,
                     "minutos_respuesta": Decimal("8.5"), "con_respuesta": 2,
                     "respuestas_observadas": 3, "sin_respuesta": 2}]
         result = indicadores.response_metrics(monthly)
@@ -113,9 +113,9 @@ class DimensionalDashboardTests(unittest.TestCase):
         side_effects = [
             [{"cdr": Decimal("1.0"), "pacientes": 20}, {"cdr": Decimal("0.5"), "pacientes": 50}],
             [
-                {"cdr": Decimal("0.5"), "positivas": 8, "neutras": 1, "negativas": 1,
+                {"cdr": Decimal("0.5"), "positivas": 8, "no_positivas": 2,
                  "minutos_respuesta": Decimal("10"), "con_respuesta": 5, "respuestas_observadas": 5, "sin_respuesta": 0},
-                {"cdr": Decimal("1.0"), "positivas": 4, "neutras": 4, "negativas": 2,
+                {"cdr": Decimal("1.0"), "positivas": 4, "no_positivas": 6,
                  "minutos_respuesta": Decimal("24"), "con_respuesta": 4, "respuestas_observadas": 4, "sin_respuesta": 1},
             ],
         ]
@@ -133,3 +133,13 @@ class DimensionalDashboardTests(unittest.TestCase):
         self.assertEqual(indicadores.status("k6", Decimal("3")), "verde")
         self.assertEqual(indicadores.status("k6", Decimal("5.001")), "rojo")
         self.assertEqual(indicadores.status("k7", None), "sin_datos")
+
+
+class FiveFactQueriesTests(unittest.TestCase):
+    def test_dashboard_reads_only_the_five_dimensional_facts(self):
+        sql = " ".join(v for k, v in vars(queries).items() if k.isupper() and isinstance(v, str))
+        for support in ("HechoRespuestaDiaria", "HechoTurnoDiario", "HechoPuntajeValido"):
+            self.assertNotIn(support, sql)
+        for fact in ("HechoSesiones", "HechoAdherencia", "HechoEvaluacionCmaiCsdd",
+                     "HechoEvaluacionCognitiva", "HechoAgitacionPorTurno"):
+            self.assertIn(fact, sql)

@@ -108,3 +108,15 @@ class SessionAnalysisIntegrationTests(unittest.TestCase):
         ))
         self.assertEqual(empty["total"], dict.fromkeys(sessions.MEASURES))
         self.assertEqual((empty["filas"], empty["columnas"], empty["celdas"]), ([], [], []))
+
+
+class EvaluationPeriodPairsTests(unittest.TestCase):
+    def test_pairs_use_the_selected_period_like_the_dashboard(self):
+        from app.analisis_evaluaciones import EvaluationAnalysis, period_pairs
+        sql, params = period_pairs(EvaluationAnalysis(escenario="HIBRIDO", poblacion="incluidos",
+                                                      desde=date(2023, 1, 1), hasta=date(2023, 12, 31)))
+        self.assertEqual(params, ["HIBRIDO", date(2023, 1, 1), date(2023, 12, 31)])
+        self.assertIn("fecha BETWEEN ? AND ?", sql)
+        self.assertIn("con_par_cmai>0.5", sql)
+        _, params = period_pairs(EvaluationAnalysis(escenario="AMBOS", poblacion="todos", todo_periodo=True))
+        self.assertEqual(params, [date.min, date.max])

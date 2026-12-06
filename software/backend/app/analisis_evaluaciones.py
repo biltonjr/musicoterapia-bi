@@ -1,5 +1,6 @@
 """Evaluaciones CMAI y CSDD por fecha y exposición musical del Datamart."""
 
+from datetime import date
 from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -76,11 +77,81 @@ def evaluation_values(scope: Annotated[EvaluationValues, Query()]):
     return {"valores": rows[:VALUES_PER_PAGE], "hay_mas": len(rows) > VALUES_PER_PAGE}
 
 
+# Pares por periodo, con la misma regla que K2 y K3 del tablero: el basal es la primera
+# evaluación del paciente (la INICIAL; solo entran pacientes con par en el hecho) y el
+# seguimiento es su última evaluación posterior dentro del periodo elegido.
+PERIOD_PAIRS = """
+dias AS (
+    SELECT h.KeyPaciente, h.KeyTiempo, t.idTiempo AS fecha,
+           SUM(h.PuntajeCmai) pc, SUM(h.EvaluacionesConCmai) nc,
+           SUM(h.PuntajeCsdd) ps, SUM(h.EvaluacionesConCsdd) ns,
+           SUM(SUM(h.ParesValidosCmai)) OVER (PARTITION BY h.KeyPaciente) con_par_cmai,
+           SUM(SUM(h.ParesValidosCsdd)) OVER (PARTITION BY h.KeyPaciente) con_par_csdd
+    FROM dbo.HechoEvaluacionCmaiCsdd h
+    JOIN dbo.DimTiempo t ON t.KeyTiempo=h.KeyTiempo
+    JOIN dbo.DimPaciente p ON p.KeyPaciente=h.KeyPaciente
+    WHERE {patients}
+    GROUP BY h.KeyPaciente, h.KeyTiempo, t.idTiempo
+), puntajes AS (
+    SELECT KeyPaciente, KeyTiempo, fecha, 'CMAI' AS instrumento, ROUND(pc/nc,2) AS puntaje FROM dias WHERE nc>0.5 AND con_par_cmai>0.5
+    UNION ALL
+    SELECT KeyPaciente, KeyTiempo, fecha, 'CSDD', ROUND(ps/ns,2) FROM dias WHERE ns>0.5 AND con_par_csdd>0.5
+), basales AS (
+    SELECT *, FIRST_VALUE(puntaje) OVER (PARTITION BY KeyPaciente, instrumento ORDER BY fecha) basal,
+              MIN(fecha) OVER (PARTITION BY KeyPaciente, instrumento) fecha_basal
+    FROM puntajes
+), pares AS (
+    SELECT KeyPaciente, KeyTiempo, instrumento, basal, puntaje AS seguimiento,
+           ROW_NUMBER() OVER (PARTITION BY KeyPaciente, instrumento ORDER BY fecha DESC) orden
+    FROM basales
+    WHERE fecha>fecha_basal AND fecha BETWEEN ? AND ?
+)"""
+
+PAIR_JOINS = """
+LEFT JOIN pares pm ON pm.KeyPaciente=h.KeyPaciente AND pm.KeyTiempo=h.KeyTiempo AND pm.instrumento='CMAI' AND pm.orden=1
+LEFT JOIN pares pd ON pd.KeyPaciente=h.KeyPaciente AND pd.KeyTiempo=h.KeyTiempo AND pd.instrumento='CSDD' AND pd.orden=1
+"""
+
+# El par se reparte entre las filas del día del seguimiento con el mismo peso que esa evaluación.
+CMAI_WEIGHT = "CASE WHEN pm.KeyPaciente IS NULL THEN 0 ELSE h.EvaluacionesConCmai END"
+CSDD_WEIGHT = "CASE WHEN pd.KeyPaciente IS NULL THEN 0 ELSE h.EvaluacionesConCsdd END"
+MEASURE_SQL = {
+    "puntaje_cmai": "h.PuntajeCmai",
+    "evaluaciones_cmai": "h.EvaluacionesConCmai",
+    "pares_cmai": CMAI_WEIGHT,
+    "basal_cmai": f"{CMAI_WEIGHT}*ISNULL(pm.basal,0)",
+    "seguimiento_cmai": f"{CMAI_WEIGHT}*ISNULL(pm.seguimiento,0)",
+    "reduccion_cmai": f"{CMAI_WEIGHT}*ISNULL(pm.basal-pm.seguimiento,0)",
+    "respondedores_cmai": f"CASE WHEN pm.basal-pm.seguimiento>=6 THEN {CMAI_WEIGHT} ELSE 0 END",
+    "puntaje_csdd": "h.PuntajeCsdd",
+    "evaluaciones_csdd": "h.EvaluacionesConCsdd",
+    "pares_csdd": CSDD_WEIGHT,
+    "basal_csdd": f"{CSDD_WEIGHT}*ISNULL(pd.basal,0)",
+    "seguimiento_csdd": f"{CSDD_WEIGHT}*ISNULL(pd.seguimiento,0)",
+    "reduccion_csdd": f"{CSDD_WEIGHT}*ISNULL(pd.basal-pd.seguimiento,0)",
+    "basal_csdd_mayor_10": f"CASE WHEN pd.basal>10 THEN {CSDD_WEIGHT} ELSE 0 END",
+    "cruzan_corte_csdd": f"CASE WHEN pd.basal>10 AND pd.seguimiento<=10 THEN {CSDD_WEIGHT} ELSE 0 END",
+}
+
+
+def period_pairs(scope: EvaluationScope):
+    conditions, params = [], []
+    if scope.escenario != "AMBOS":
+        conditions.append("p.Escenario=?")
+        params.append(scope.escenario)
+    if scope.poblacion == "incluidos":
+        conditions.append("p.Inclusion=N'Incluido'")
+    desde, hasta = (date.min, date.max) if scope.todo_periodo else (scope.desde, scope.hasta)
+    return PERIOD_PAIRS.format(patients=" AND ".join(conditions) or "1=1"), [*params, desde, hasta]
+
+
 @router.get("")
 def evaluation_analysis(scope: Annotated[EvaluationAnalysis, Query()]):
     axis, quarter = LEVELS[scope.filas], LEVELS["trimestre"]
     fact, params = scoped_fact(scope, axis, quarter, table=FACT)
-    columns = ", ".join(f"h.{column} AS {key}" for key, column in MEASURES.items())
+    pairs, pair_params = period_pairs(scope)
+    fact = fact.replace("\nWHERE ", PAIR_JOINS + "WHERE ", 1)
+    columns = ", ".join(f"{sql} AS {key}" for key, sql in MEASURE_SQL.items())
     sums = ", ".join(f"SUM({key}) AS {key}" for key in MEASURES)
     start = (scope.pagina_filas - 1) * ROWS_PER_PAGE + 1
     end = start + ROWS_PER_PAGE - 1
@@ -89,7 +160,7 @@ def evaluation_analysis(scope: Annotated[EvaluationAnalysis, Query()]):
     # y la serie trimestral incluyen todo el corte, incluso con filas paginadas.
     rows = query_datamart(f"""
         SET NOCOUNT ON;
-        WITH datos AS (
+        WITH {pairs}, datos AS (
             SELECT {axis.value} AS grupo, {axis.label} AS etiqueta, {quarter.value} AS trimestre, {columns}
             {fact}
         ), agregados AS (
@@ -105,7 +176,7 @@ def evaluation_analysis(scope: Annotated[EvaluationAnalysis, Query()]):
         SELECT * FROM paginados WHERE tipo<>1 OR posicion BETWEEN ? AND ?
         ORDER BY tipo, posicion
         OPTION (HASH GROUP, MAXDOP 2);
-    """, (*params, start, end), analysis="CMAI y CSDD")
+    """, (*pair_params, *params, start, end), analysis="CMAI y CSDD")
 
     def measures(row):
         return {key: row.get(key) or 0 for key in MEASURES}

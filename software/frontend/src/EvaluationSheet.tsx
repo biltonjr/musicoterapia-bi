@@ -103,7 +103,7 @@ function EvaluationSources() {
     <details>
       <summary>Grano, medidas y referencias</summary>
       <p>Cada evaluación se reparte entre las exposiciones registradas desde la evaluación basal. En un corte por música, intervención o cuidador, los conteos pueden ser fraccionarios.</p>
-      <p>El periodo selecciona la fecha de evaluación. Cada par se contabiliza en la fecha del último seguimiento válido de todo el historial del paciente, y su evaluación basal puede estar fuera del periodo elegido. En el periodo completo coincide con K2 y K3 del tablero; en un periodo parcial puede diferir, porque el tablero toma el último seguimiento dentro del periodo.</p>
+      <p>El periodo selecciona la fecha de evaluación. Cada par une la evaluación basal (inicial) del paciente con su último seguimiento válido dentro del periodo, y se contabiliza en la fecha de ese seguimiento. La evaluación basal puede estar fuera del periodo elegido. Es la misma regla de K2 y K3 del tablero.</p>
       {instruments.map(instrument => <div key={instrument}>
         <strong>{instrument.toUpperCase()}</strong>
         <dl>{evaluationMeasures[instrument].map(({ key, label, detail }) => <div key={key}><dt>{label}</dt><dd>{detail}</dd></div>)}</dl>

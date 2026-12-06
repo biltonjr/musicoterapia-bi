@@ -13,6 +13,8 @@ DashboardKey = tuple[str, date, date, str, tuple[str, ...], int]
 REFRESH_SECONDS = 300
 RETRY_SECONDS = 10
 MAX_PERIODS = 12
+# Una carga desde los 5 hechos tarda unos 15 s; quien llega mientras tanto espera a que termine.
+LOAD_WAIT_SECONDS = 45
 
 
 @dataclass(frozen=True)
@@ -66,7 +68,7 @@ class DashboardCache:
         if snapshot is not None:
             return snapshot
 
-        if not self._load_lock.acquire(timeout=8):
+        if not self._load_lock.acquire(timeout=LOAD_WAIT_SECONDS):
             snapshot = self._find(key)
             if snapshot is not None:
                 return snapshot

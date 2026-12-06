@@ -82,17 +82,17 @@ def status(indicator, value):
 
 
 def response_metrics(months):
-    fields = ("positivas", "neutras", "negativas", "minutos_respuesta", "con_respuesta",
+    fields = ("positivas", "no_positivas", "minutos_respuesta", "con_respuesta",
               "respuestas_observadas", "sin_respuesta")
     sums = {field: sum(month[field] for month in months) for field in fields}
-    valid = sums["positivas"] + sums["neutras"] + sums["negativas"]
+    valid = sums["positivas"] + sums["no_positivas"]
     positive_rate = percent(sums["positivas"], valid)
     observed = sums["respuestas_observadas"] + sums["sin_respuesta"]
     response_minutes = sums["minutos_respuesta"] / sums["con_respuesta"] if sums["con_respuesta"] else None
     return {
         "k1": {
             "tasa_positiva": number(positive_rate), "estado": status("k1", positive_rate),
-            "positivas": sums["positivas"], "neutras": sums["neutras"], "negativas": sums["negativas"],
+            "positivas": sums["positivas"], "no_positivas": sums["no_positivas"],
             "participaciones_validas": valid,
         },
         "k6": {
@@ -107,7 +107,7 @@ def response_metrics(months):
         "respuesta_mensual": [
             {"mes": row["mes"], "positivas": row["positivas"], "participaciones_validas": bases,
              "tasa_positiva": number(percent(row["positivas"], bases))}
-            for row in months if (bases := row["positivas"] + row["neutras"] + row["negativas"])
+            for row in months if (bases := row["positivas"] + row["no_positivas"])
         ],
     }
 
@@ -180,7 +180,8 @@ def read_dashboard(scenario, start, end, population, reports, owner, nivel: Alzh
             if "RP01" in reports:
                 result.update(response_metrics(fetch_all(conn, queries.MONTHLY_RESPONSE, (*params, owner, owner))))
             if "RP02" in reports:
-                result.update(clinical_metrics(fetch_all(conn, queries.PAIRED_SCORES, params),
+                result.update(clinical_metrics(fetch_all(conn, queries.PAIRED_SCORES,
+                                                         (scenario, population == "incluidos", *cdr_params, start, end)),
                                                fetch_one(conn, queries.MMSE, params)))
             if "RP03" in reports:
                 result["k4"] = read_adherence(conn, scenario, population, start, end, nivel)
@@ -257,7 +258,7 @@ def read_alzheimer_breakdown(scenario, start, end, population, reports, owner):
         if "RP01" in reports:
             r = resp_by_level.get(lvl)
             if r:
-                valid = r["positivas"] + r["neutras"] + r["negativas"]
+                valid = r["positivas"] + r["no_positivas"]
                 k1_val = percent(r["positivas"], valid)
                 k6_val = r["minutos_respuesta"] / r["con_respuesta"] if r["con_respuesta"] else None
                 entry["k1"] = {"valor": number(k1_val), "base": valid, "estado": status("k1", k1_val)}
