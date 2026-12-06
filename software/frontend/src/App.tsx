@@ -107,7 +107,7 @@ export default function App() {
       </header>
       <main key={section} className="page-scroll" tabIndex={0}>
         <div className={section === 'dimensional' ? 'page dimensional-page-container' : 'page'}>
-          {user.solo_lectura && <p className="source-pill mode-pill">Base local · Solo lectura</p>}
+          {user.solo_lectura && <p className="source-pill mode-pill">{user.origen_datos === 'azure' ? 'Azure SQL' : 'Base local'} · Solo lectura</p>}
           {demoMode && section !== 'dimensional' && (
             <div className="demo-banner" role="status">
               <strong><Presentation size={15} /> Modo demostración activo:</strong>

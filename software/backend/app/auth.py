@@ -9,7 +9,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from threading import Lock
 from time import monotonic
-from typing import Annotated
+from typing import Annotated, Literal
 
 import bcrypt
 from argon2 import PasswordHasher
@@ -106,6 +106,7 @@ class UserProfile(BaseModel):
     rol: str
     alcance_datos: str
     solo_lectura: bool = False
+    origen_datos: Literal["azure", "local"] = "local"
     permisos: Permissions
 
 
@@ -176,6 +177,7 @@ def load_profile(sql, lookup) -> UserProfile | None:
         rol=account["codigo_rol"],
         alcance_datos=account["alcance_datos"],
         solo_lectura=READ_ONLY,
+        origen_datos="azure" if USE_AZURE else "local",
         permisos=Permissions(
             ver_tablero=response or evaluations or weekly or agitation,
             ver_respuesta=response,

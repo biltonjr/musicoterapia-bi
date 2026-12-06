@@ -7,6 +7,7 @@ type User = {
   rol: string
   alcance_datos: 'GLOBAL' | 'PROPIOS'
   solo_lectura: boolean
+  origen_datos?: 'azure' | 'local'
   permisos: {
     ver_tablero: boolean
     ver_respuesta: boolean
