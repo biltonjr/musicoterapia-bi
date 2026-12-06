@@ -1,8 +1,8 @@
 ﻿# Ejecuta los scripts del datamart en orden con sqlcmd.
 #   .\Datamart_Ejecutar.ps1              -> carga 02 a 07c sobre las tablas existentes; se puede repetir
 #   .\Datamart_Ejecutar.ps1 -Redefinir   -> antes ejecuta 01 (BORRA y vuelve a crear las tablas del datamart)
-#   .\Datamart_Ejecutar.ps1 -Verificar   -> al final ejecuta 08 (solo lectura)
-param([switch]$Redefinir, [switch]$Verificar, [string]$Servidor = 'localhost')
+#   .\Datamart_Ejecutar.ps1 -Verificar   -> al final ejecuta 08
+param([switch]$Redefinir, [switch]$Verificar, [string]$Servidor = 'localhost\SQLEXPRESS')
 
 $raiz = Split-Path $PSScriptRoot -Parent
 $etl = '03_Datamart_ETL_Dimensiones_y_Hechos'

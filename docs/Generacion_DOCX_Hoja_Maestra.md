@@ -34,7 +34,7 @@
 El `.md` es la fuente; el DOCX se regenera cada vez que cambie. Requiere Node.js y Word instalados (Word solo actualiza el índice y los números de página).
 
 ```bash
-cd scripts/generar_docx
+cd tools/generar_docx
 npm install
 node build.js "../../BASE_Informe_Inteligencia_de_Negocios_Alzheimer/BASE_Informe_Inteligencia_de_Negocios_Alzheimer.md" salida.docx
 ```

@@ -142,7 +142,7 @@ El capítulo relaciona los datos de entrada con la hoja de gestión. Los formula
 2. Su primer CDR válido está entre 0,5 y 2 (0,5 dudoso o muy leve; 1 leve; 2 moderado). Un CDR de 0 (sin deterioro) o de 3 (grave) lo excluye. Si no tiene ningún CDR válido, no cumple, porque no puede verificarse la gravedad.
 3. Tiene 60 años o más en su primera visita.
 
-El incumplimiento no borra registros: el datamart marca a cada paciente como «Incluido» o «Excluido» (con el criterio que no cumple) y los reportes muestran por defecto solo a los incluidos, con un filtro para ver a todos. Un CDR de 3 en una evaluación posterior no excluye al paciente: refleja la progresión de la enfermedad.
+El incumplimiento no borra registros: el datamart marca a cada paciente como «Incluido» o «Excluido» y conserva su diagnóstico, su edad en la primera visita y su CDR inicial, que permiten identificar el criterio que no cumple, y los reportes muestran por defecto solo a los incluidos, con un filtro para ver a todos. Un CDR de 3 en una evaluación posterior no excluye al paciente: refleja la progresión de la enfermedad.
 
 **Escenario del registro.** Cada paciente del OLTP lleva la marca «escenario»: SINTETICO_IA (datos generados con inteligencia artificial) o HIBRIDO (el resto de los registros). Es una marca interna que no se captura en ningún formulario. Los indicadores incluyen ambos escenarios; el datamart la conserva como atributo de la dimensión Paciente para comparar un escenario con otro o para excluir uno. Los resultados deben leerse sabiendo que parte de los pacientes son sintéticos.
 
@@ -470,7 +470,7 @@ El cuadro organiza los niveles de cada dimensión en jerarquías, de lo más det
 | | Código | Centro de atención | | | |
 | | Código | Escenario del registro | | | |
 | | Código | Inclusión (incluido o excluido) | | | |
-| | Edad | Grupo de edad (menos de 60, 60–69, 70–79, 80 o más) | | | |
+| | Edad | Grupo de edad (menos de 60, 60–69, 70–79, 80 o más; «Sin dato» si no consta la edad) | | | |
 | Tiempo | Fecha | Mes | Trimestre | Año | |
 | | Fecha | Semana (ISO) | Año ISO | | |
 | Música | Pista | Género | | | |
@@ -595,7 +595,7 @@ La base transaccional `BD_Musicoterapia_Alzheimer` (SQL Server) contiene **30 ta
 
 ## 4.2. Proceso ETL
 
-El proceso ETL vive en `scripts/` y se ejecuta de forma orquestada mediante `scripts/Datamart_Ejecutar.ps1` sobre SQL Server (`Datamart_01_Definicion.sql` a `Datamart_08_Verificacion.sql`, incluyendo `Datamart_07b_HechosIndicadores.sql`):
+La entrega docente se ejecuta mediante [Refrescar-Datamart-Docente.ps1](../scripts/Refrescar-Datamart-Docente.ps1). El flujo de mantenimiento descrito a continuación está en [database/mantenimiento](../database/mantenimiento):
 
 - **Definición (`01`):** crea (o redefine con `-Redefinir`) las 6 dimensiones, los 5 hechos dimensionales y los 3 hechos de apoyo para filtros dinámicos.
 - **Dimensiones (`02`):** vistas `v_datosDim…` y `MERGE` idempotente sobre `DimTiempo` (1 094 días), `DimPaciente` (22 651 pacientes; 19 295 incluidos según los criterios de 3.1), `DimMusica` (3 093 pares pista–lista), `DimIntervencion` (8 combinaciones), `DimCuidador` (7 miembros) y `DimTurno` (3 turnos).

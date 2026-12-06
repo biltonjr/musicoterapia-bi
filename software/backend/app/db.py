@@ -37,7 +37,7 @@ def is_protected_database(database: str) -> bool:
 def local_connection_string(database):
     return (
         "DRIVER={ODBC Driver 18 for SQL Server};"
-        f"SERVER=localhost;DATABASE={database};"
+        f"SERVER=localhost\\SQLEXPRESS;DATABASE={database};"
         "Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes"
     )
 

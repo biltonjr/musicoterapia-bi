@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, BookOpen, Brain, CalendarDays, ClipboardList, Database, ExternalLink, FileText, Lock, Music2, Quote, Sparkles, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAppContext, usePageAIContext } from './AppContext'
+import { useSession } from './Auth'
 import { ALZHEIMER_LEVELS, FORM_METADATA, getAlzheimerLevelInfo } from './metadata'
 import type { AlzheimerLevel, FormCode } from './metadata'
 import { displayDateTime, scenarioLabels, useOperationQuery } from './operations'
@@ -57,6 +58,7 @@ type FormSummaryItem = {
   origen: string
   registros: number
   restringido: boolean
+  solo_preferencias?: boolean
 }
 
 type SummaryResponse = {
@@ -76,6 +78,8 @@ type FormDetailResponse = {
   tamano_pagina: number
   total_paginas: number
   hay_mas: boolean
+  solo_preferencias?: boolean
+  preferencias_musicales?: { preferencias: string | null; musica_a_evitar: string | null } | null
   registrador?: string | null
   perfil_genetico?: { genotipo_apoe: string | null; cantidad_alelos_apoe_e4: number | null } | null
   resumen_paciente?: {
@@ -151,6 +155,15 @@ function DemoFormProvenance({ code }: { code: FormCode }) {
       </div>
     </div>
   </section>
+}
+
+function RenderFR01Preferences({ preferences }: { preferences: FormDetailResponse['preferencias_musicales'] }) {
+  if (!preferences) return <p className="operation-help">Este paciente no registra preferencias musicales.</p>
+
+  return <dl className="operation-summary">
+    <div><dt>Preferencias</dt><dd>{preferences.preferencias ?? '—'}</dd></div>
+    <div><dt>Música a evitar</dt><dd>{preferences.musica_a_evitar ?? '—'}</dd></div>
+  </dl>
 }
 
 function RenderFR01({ data }: { data: FormDetailResponse }) {
@@ -550,6 +563,8 @@ function AlzheimerProfileCard({ profile }: { profile: AlzheimerProfile }) {
 
 export default function PatientFormsPage() {
   const { demoMode, openAIDrawer } = useAppContext()
+  const { user } = useSession()
+  const preferencesOnly = user.rol === 'TERAPEUTA'
   const [scenario, setScenario] = useState<Scenario>('HIBRIDO')
   const [levelFilter, setLevelFilter] = useState<AlzheimerLevel>('TODOS')
   const [search, setSearch] = useState('')
@@ -609,6 +624,7 @@ export default function PatientFormsPage() {
 
   const formParams = new URLSearchParams({ pagina: String(formPage), tamano_pagina: '25' })
   const activeSummaryItem = summary.data?.formularios.find(f => f.codigo === activeForm)
+  const preferencesForm = activeForm === 'FR01' && (preferencesOnly || activeSummaryItem?.solo_preferencias)
   const canLoadForm = selectedPatient !== null
     && summary.data?.paciente.id_paciente === selectedPatient
     && Boolean(activeSummaryItem)
@@ -621,6 +637,16 @@ export default function PatientFormsPage() {
     const patientSummary = summary.data
     const form = detail.data
     if (!canLoadForm || !patientSummary || !form) return null
+    if (preferencesForm) {
+      if (!form.solo_preferencias || !form.preferencias_musicales) return null
+      const data = { preferencias_musicales: form.preferencias_musicales }
+      return {
+        pageTitle: 'FR01 · Preferencias musicales',
+        summary: 'Preferencias musicales y música a evitar.',
+        fullData: data,
+        items: [{ id: 'preferencias_musicales', label: 'Preferencias musicales', data }],
+      }
+    }
     const p = patientSummary.paciente
     const formMeta = FORM_METADATA[activeForm]
     const activeRecords = form.registros
@@ -666,7 +692,7 @@ export default function PatientFormsPage() {
         '¿Qué vacíos, registros no evaluables o alertas operativas se observan en este paciente?',
       ],
     }
-  }, [canLoadForm, summary.data, activeForm, detail.data])
+  }, [canLoadForm, summary.data, activeForm, detail.data, preferencesForm])
 
   usePageAIContext(aiContext)
 
@@ -730,7 +756,8 @@ export default function PatientFormsPage() {
                 <th scope="row"><strong className="form-patient-code">{row.codigo_paciente}</strong></th>
                 <td><div className="forms-group-actions" role="group" aria-label={`Formularios de ${row.codigo_paciente}`}>
                   {FORM_GROUP_ORDER.map(group => {
-                    const { label, Icon } = FORM_GROUPS[group]
+                    const { label: groupLabel, Icon } = FORM_GROUPS[group]
+                    const label = group === 'visitas' && preferencesOnly ? 'Preferencias musicales' : groupLabel
                     return <button key={group} type="button" className="form-group-action" aria-haspopup="dialog"
                       aria-label={`Abrir ${label.toLowerCase()} de ${row.codigo_paciente}`} title={label}
                       onClick={event => {
@@ -775,9 +802,9 @@ export default function PatientFormsPage() {
       onClick={event => { if (event.target === formsDialog.current) formsDialog.current?.close() }}>
       <header className="forms-dialog-header">
         <div>
-          <span className="forms-dialog-eyebrow">{FORM_GROUPS[activeGroup].label} · Formularios del paciente</span>
+          <span className="forms-dialog-eyebrow">{activeGroup === 'visitas' && preferencesOnly ? 'Preferencias musicales' : FORM_GROUPS[activeGroup].label} · Formularios del paciente</span>
           <h2 id="forms-dialog-heading">{summary.data?.paciente.codigo_paciente ?? 'Detalle de formularios'}</h2>
-          {summary.data && <p>{scenarioLabels[summary.data.paciente.escenario]} · Ingreso al programa {summary.data.paciente.fecha_ingreso_programa}</p>}
+          {summary.data && !preferencesForm && <p>{scenarioLabels[summary.data.paciente.escenario]} · Ingreso al programa {summary.data.paciente.fecha_ingreso_programa}</p>}
         </div>
         <div className="patient-dialog-actions">
           <button type="button" className="ai-trigger-btn" disabled={!aiContext}
@@ -794,7 +821,7 @@ export default function PatientFormsPage() {
         {summary.data && <>
           <div className="forms-dialog-meta">
             <span className="form-oltp-pill"><Database size={13} /> OLTP · Solo lectura</span>
-            {detail.data && <span className="tag-pill">Total en OLTP: {integer.format(detail.data.total)} registro(s)</span>}
+            {detail.data && !preferencesForm && <span className="tag-pill">Total en OLTP: {integer.format(detail.data.total)} registro(s)</span>}
           </div>
 
           {FORM_GROUPS[activeGroup].codes.length > 1 && <div className="forms-modal-tabs" role="tablist" aria-label={`Formularios de ${FORM_GROUPS[activeGroup].label.toLowerCase()}`}>
@@ -815,25 +842,25 @@ export default function PatientFormsPage() {
             })}
           </div>}
 
-          {activeGroup === 'visitas' && summary.data.perfil_alzheimer && <AlzheimerProfileCard profile={summary.data.perfil_alzheimer} />}
+          {activeGroup === 'visitas' && !preferencesForm && summary.data.perfil_alzheimer && <AlzheimerProfileCard profile={summary.data.perfil_alzheimer} />}
 
           <section className="forms-detail-panel">
             <div className="form-header-banner">
               <div>
                 <div className="form-header-title">
                   <span className="form-code-badge" style={{ fontSize: 12, padding: '4px 9px' }}>{FORM_METADATA[activeForm].code}</span>
-                  <h2><FileText size={17} style={{ verticalAlign: '-3px', marginRight: 6 }} />{FORM_METADATA[activeForm].name}</h2>
+                  <h2><FileText size={17} style={{ verticalAlign: '-3px', marginRight: 6 }} />{preferencesForm ? 'Preferencias musicales' : FORM_METADATA[activeForm].name}</h2>
                 </div>
                 <p className="intro" style={{ marginTop: 4 }}>
-                  Origen: {detail.data?.origen ?? FORM_METADATA[activeForm].oltpSource}
+                  Origen: {preferencesForm ? 'OLTP' : detail.data?.origen ?? FORM_METADATA[activeForm].oltpSource}
                 </p>
               </div>
             </div>
 
-            {demoMode && <DemoFormProvenance code={activeForm} />}
+            {demoMode && !preferencesForm && <DemoFormProvenance code={activeForm} />}
 
             {activeSummaryItem?.restringido ? (
-              <p className="operation-help">Tu rol actual no tiene acceso a evaluaciones clínicas individuales ({activeForm}).</p>
+              <p className="operation-help">Tu rol actual no tiene acceso a la ficha {activeForm}.</p>
             ) : !activeSummaryItem ? (
               <p className="operation-help">Este formulario no está disponible para el paciente.</p>
             ) : detail.loading ? (
@@ -842,7 +869,9 @@ export default function PatientFormsPage() {
               <p className="operation-error" role="alert">{detail.error} <button className="operation-text" onClick={detail.refresh}>Reintentar</button></p>
             ) : detail.data ? (
               <>
-                {activeForm === 'FR01' && <RenderFR01 data={detail.data} />}
+                {activeForm === 'FR01' && (preferencesForm
+                  ? <RenderFR01Preferences preferences={detail.data.preferencias_musicales} />
+                  : <RenderFR01 data={detail.data} />)}
                 {activeForm === 'FR02' && <RenderFR02 data={detail.data} />}
                 {activeForm === 'FR03' && <RenderFR03 data={detail.data} />}
                 {activeForm === 'FR04' && <RenderFR04 data={detail.data} />}

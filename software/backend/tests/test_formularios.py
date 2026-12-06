@@ -99,6 +99,23 @@ class PatientFormsTests(unittest.TestCase):
             formularios.patient_form_detail(1, "FR01", user)
         self.assertEqual(ctx.exception.status_code, 403)
 
+    def test_therapist_fr01_only_returns_musical_preferences(self):
+        user = make_user().model_copy(update={"rol": "TERAPEUTA"})
+        patient = {"id_paciente": 1, "codigo_paciente": "QA-01", "escenario": "HIBRIDO", "sexo": "FEMENINO"}
+        preferences = {"preferencias": "Boleros", "musica_a_evitar": "Marchas", "observaciones": "Nota reservada"}
+        conn = Mock()
+        with patch.object(formularios, "connection", return_value=nullcontext(conn)), \
+                patch.object(formularios, "_check_patient_access", return_value=patient), \
+                patch.object(formularios, "read_preferences", return_value=preferences), \
+                patch.object(formularios, "_load_fr01") as clinical:
+            result = formularios.patient_form_detail(1, "FR01", user, pagina=1, tamano_pagina=25)
+        clinical.assert_not_called()
+        self.assertTrue(result["solo_preferencias"])
+        self.assertEqual(result["paciente"], {"id_paciente": 1, "codigo_paciente": "QA-01", "escenario": "HIBRIDO"})
+        self.assertEqual(result["preferencias_musicales"], {"preferencias": "Boleros", "musica_a_evitar": "Marchas"})
+        self.assertEqual(result["registros"], [])
+        self.assertNotIn("perfil_genetico", result)
+
     def test_patient_form_detail_returns_code_and_name_from_oltp(self):
         user = make_user(scope="GLOBAL")
         patient = {

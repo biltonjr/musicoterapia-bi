@@ -4,25 +4,24 @@ Datamart dimensional de los cinco análisis de la sección 3.7 de la hoja maestr
 
 ## 1. Cómo ejecutarlo
 
-Todos los scripts están en `scripts/` y se corren con `sqlcmd -S localhost -E -C -f 65001` (o `-Servidor` personalizado). El ejecutor `Datamart_Ejecutar.ps1` los lanza en orden.
+La entrega docente y sus ejecutores están en `scripts/`. Ejecuta estos comandos desde la raíz del repositorio.
 
 | Script | Qué hace |
 | --- | --- |
-| `Datamart_01_Definicion.sql` | Crea la base si no existe y **borra y vuelve a crear** las 14 tablas (6 dimensiones, 5 hechos dimensionales y 3 hechos de apoyo para filtros dinámicos de la app web) con sus claves. |
-| `Datamart_02_Dimensiones.sql` | Vistas `v_datos…` y `MERGE` de las seis dimensiones, más las vistas auxiliares `v_aux_…`. |
-| `Datamart_03` a `07` | Vista `v_datos…` y `MERGE` de cada hecho dimensional (en `04`, K4 unificado en segundos efectivos `>= 1800` s y `MERGE` con actualización de cambios). |
-| `Datamart_07b_HechosIndicadores.sql` | Vistas `v_datos…` y `MERGE` idempotente de `HechoRespuestaDiaria`, `HechoTurnoDiario` y `HechoPuntajeValido` (usados por `software/` para recalcular K1–K7 en rangos de fechas dinámicos y alcance por responsable). |
-| `Datamart_08_Verificacion.sql` | Solo lectura: conteos, los 7 KPI frente al OLTP, K7 por turno, conservación del reparto, cortes y reconciliación de los hechos de `07b`. |
-| `Datamart_Ejecutar.ps1` | `-Redefinir` ejecuta antes el 01; `-Verificar` ejecuta al final el 08. |
+| `Datamart_01_Definicion.sql` | Crea las 6 dimensiones y los 5 hechos docentes. El ejecutor aplica este paso con `-Inicializar`, sobre una base ausente o vacía. |
+| `Datamart_02_Dimensiones.sql` | Define las vistas auxiliares e inserta las claves nuevas de las seis dimensiones mediante `MERGE`. |
+| `Datamart_03` a `07` | Definen las vistas docentes y recargan los cinco hechos. El 04 calcula la adherencia en minutos. |
+| `Refrescar-Datamart-Docente.ps1` | Ejecuta los SQL docentes y compara los KPI y conteos antes y después. El refresco se ejecuta en una transacción. |
 
 ```powershell
-.\scripts\Datamart_Ejecutar.ps1 -Redefinir -Verificar   # carga completa desde cero
-.\scripts\Datamart_Ejecutar.ps1                         # solo incorpora lo nuevo del OLTP
+python .\scripts\cargar_oltp.py local
+.\scripts\Refrescar-Datamart-Docente.ps1 -Inicializar
+.\scripts\Refrescar-Datamart-Docente.ps1
 ```
 
-**Los scripts 02 a 07 se pueden ejecutar n veces.** Cada `MERGE` solo tiene `WHEN NOT MATCHED THEN INSERT`: agrega las filas cuya clave aún no existe. Se comprobó con una segunda ejecución completa: 0 filas nuevas en las 11 tablas. La carga inicial toma unos 3,5 min y una ejecución sin filas nuevas, cerca de 1 min.
+Usa `-Inicializar` una vez si todavía necesitas crear el Datamart. En las cargas posteriores, el paso 02 conserva los atributos de las claves existentes y los pasos 03 a 07 reconstruyen los hechos.
 
-Límite que conviene conocer: como el `MERGE` solo inserta, **una fila ya cargada no se actualiza** si cambia en el OLTP (p. ej. un MMSE corregido, o el «último MMSE» de un paciente que se desplaza al llegar uno nuevo). Para refrescar todo se ejecuta el 01 y luego 02 a 07.
+Las extensiones de la aplicación web y su verificación histórica están en [database/mantenimiento](../database/mantenimiento).
 
 ## 2. Convenciones
 
@@ -49,7 +48,7 @@ Prefijos `Dim` y `Hecho`; nombres en CamelCase. Clave autogenerada de cada dimen
 | `HechoEvaluacionCognitiva` | Un MMSE por paciente y visita clínica, repartido entre las actividades de las sesiones acumuladas | `KeyPaciente, KeyTiempo, KeyIntervencion` | 289 455 |
 | `HechoAgitacionPorTurno` | Un paciente por turno, repartido entre las unidades de exposición de su trimestre | `KeyPaciente, KeyTiempo, KeyTurno, KeyCuidador, KeyMusica, KeyIntervencion` | 6 110 984 |
 
-Además, `Datamart_07b_HechosIndicadores.sql` mantiene tres hechos de apoyo para la aplicación web (`software/`), que permiten recalcular los indicadores cuando el usuario elige subperiodos arbitrarios o consulta bajo alcance `PROPIOS`: `HechoRespuestaDiaria` (K1 y K6), `HechoTurnoDiario` (K7) y `HechoPuntajeValido` (K2, K3 y K5).
+El tablero consulta los cinco hechos principales. El script 07b carga `HechoRespuestaDiaria`, `HechoTurnoDiario` y `HechoPuntajeValido` para el control global del script 08. El bloque por corte del 08 consulta los cinco hechos principales. El 07c limpia los miembros de dimensiones retirados del OLTP después de refrescar los hechos. [Comandos de carga y verificación](../scripts/COMANDOS.md)
 
 ### 4.1 Medidas y fórmula de cada indicador
 

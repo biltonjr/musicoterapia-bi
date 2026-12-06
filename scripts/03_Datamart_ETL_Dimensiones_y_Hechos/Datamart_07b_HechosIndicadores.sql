@@ -1,6 +1,6 @@
 USE [Datamart_Musicoterapia_Alzheimer];
 GO
--- Hechos de apoyo de la aplicación web: HechoRespuestaDiaria, HechoTurnoDiario y HechoPuntajeValido
+-- Hechos auxiliares del control global de carga (08).
 
 -- HechoRespuestaDiaria
 CREATE OR ALTER VIEW dbo.v_respuestasParticipacion AS

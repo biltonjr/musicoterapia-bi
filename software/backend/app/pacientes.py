@@ -174,6 +174,15 @@ def page_result(rows, page, total, loaded_at=None, stale=False):
             "hay_mas": page * PATIENT_PAGE_SIZE < total, "consultado_utc": loaded_at, "datos_desactualizados": stale}
 
 
+def read_preferences(conn, patient_id):
+    if READ_ONLY and not has_table(conn, "dbo.preferencia_musical_paciente"):
+        return None
+    return fetch_one(conn, """
+        SELECT fuente, antecedentes, preferencias, musica_a_evitar, observaciones, fecha_actualizacion_utc
+        FROM dbo.preferencia_musical_paciente WHERE id_paciente = ?
+    """, (patient_id,))
+
+
 @router.get("/{patient_id}")
 def get_patient(patient_id: int, user: AuthenticatedUser):
     require_patient_access(user)
@@ -184,7 +193,7 @@ def get_patient(patient_id: int, user: AuthenticatedUser):
             preferences = None
             medications = []
             alzheimer_profile = None
-            if user.permisos.registrar_perfil_clinico:
+            if user.rol != "TERAPEUTA" and user.permisos.registrar_perfil_clinico:
                 from .formularios import read_alzheimer_profile
                 alzheimer_profile = read_alzheimer_profile(conn, patient_id)
                 visit_fields = (
@@ -222,11 +231,8 @@ def get_patient(patient_id: int, user: AuthenticatedUser):
                         JOIN dbo.medicamento AS m ON m.id_medicamento = mv.id_medicamento
                         WHERE mv.id_visita_clinica = ? ORDER BY m.nombre_medicamento
                     """, (clinical["id_visita_clinica"],))]
-            if user.permisos.registrar_preferencias and (not READ_ONLY or has_table(conn, "dbo.preferencia_musical_paciente")):
-                preferences = fetch_one(conn, """
-                    SELECT fuente, antecedentes, preferencias, musica_a_evitar, observaciones, fecha_actualizacion_utc
-                    FROM dbo.preferencia_musical_paciente WHERE id_paciente = ?
-                """, (patient_id,))
+            if user.permisos.registrar_preferencias:
+                preferences = read_preferences(conn, patient_id)
     except DB_ERRORS as exc:
         raise HTTPException(status_code=503, detail="No se pudo consultar la ficha del paciente") from exc
     return {

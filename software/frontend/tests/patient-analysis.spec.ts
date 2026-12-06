@@ -13,14 +13,14 @@ const patients = [1, 2].map(id => ({
 
 const pagination = { pagina: 1, tamano_pagina: 25, total_paginas: 1, hay_mas: false }
 
-async function mockPatientApi(page: Page, { restricted = false } = {}) {
+async function mockPatientApi(page: Page, { restricted = false, therapist = false } = {}) {
   const payloads: unknown[] = []
   const detailRequests: string[] = []
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url())
     if (url.pathname === '/api/auth/sesion') {
       return route.fulfill({ json: {
-        codigo_personal: 'PRUEBA', nombre_completo: 'Sesión sintética', rol: restricted ? 'CUIDADOR' : 'DIRECTOR',
+        codigo_personal: 'PRUEBA', nombre_completo: 'Sesión sintética', rol: therapist ? 'TERAPEUTA' : restricted ? 'CUIDADOR' : 'DIRECTOR',
         alcance_datos: restricted ? 'PROPIOS' : 'GLOBAL', solo_lectura: true, permisos: { registrar_altas: true },
       } })
     }
@@ -38,11 +38,18 @@ async function mockPatientApi(page: Page, { restricted = false } = {}) {
       if (code === 'resumen') {
         const forms = Array.from({ length: 8 }, (_, i) => ({
           codigo: `FR0${i + 1}`, nombre: `Formulario ${i + 1}`, origen: 'OLTP', registros: 2,
-          restringido: restricted && [4, 5, 6].includes(i),
+          restringido: (restricted || therapist) && [4, 5, 6].includes(i),
+          solo_preferencias: therapist && i === 0,
         }))
         return route.fulfill({ json: { paciente: patient, formularios: forms, fuente: 'OLTP' } })
       }
       detailRequests.push(code)
+      if (therapist && code === 'FR01') {
+        return route.fulfill({ json: {
+          ...pagination, paciente: patient, codigo: code, origen: 'OLTP', total: 1, registros: [],
+          solo_preferencias: true, preferencias_musicales: { preferencias: 'Boleros', musica_a_evitar: 'Marchas' },
+        } })
+      }
       const number = Number(url.searchParams.get('pagina') ?? 1)
       const weekly = code === 'FR04'
       const records = weekly ? [{
@@ -114,6 +121,24 @@ test('bloquea la IA para formularios restringidos', async ({ page }) => {
   await expect(forms.getByRole('button', { name: 'Analizar con IA' })).toBeDisabled()
   expect(detailRequests).toEqual([])
   expect(payloads).toEqual([])
+})
+
+test('FR01 del terapeuta muestra únicamente preferencias musicales', async ({ page }) => {
+  const { payloads } = await mockPatientApi(page, { therapist: true })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Abrir preferencias musicales de QA-1' }).click()
+  const forms = page.getByRole('dialog', { name: 'QA-1' })
+  await expect(forms.getByText('Boleros')).toBeVisible()
+  await expect(forms.getByText('Marchas')).toBeVisible()
+  await expect(forms.getByText('Genotipo APOE')).toHaveCount(0)
+  await expect(forms.getByText('Identificación y programa')).toHaveCount(0)
+  await forms.getByRole('button', { name: 'Analizar con IA' }).click()
+  await page.getByRole('dialog', { name: 'Análisis por IA' }).getByRole('button', { name: 'Generar análisis' }).click()
+  await expect.poll(() => payloads.length).toBe(1)
+  expect(payloads[0]).toMatchObject({ contexto: {
+    preferencias_musicales: { preferencias: 'Boleros', musica_a_evitar: 'Marchas' },
+  } })
+  expect(JSON.stringify(payloads[0])).not.toContain('QA-1')
 })
 
 test('la ficha de Pacientes recupera el foco al cerrar el panel de IA', async ({ page }) => {

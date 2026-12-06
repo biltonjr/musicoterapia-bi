@@ -37,19 +37,17 @@ Instala **SQL Server 2022/2025** (o Express) y **ODBC Driver 18 for SQL Server**
 
 ### Comprobar la instancia y las bases
 
-En el equipo del proyecto, la instancia local de SQL Server acepta conexiones concurrentes vía `localhost` (Shared Memory). Comprueba las bases disponibles:
+Comprueba las bases disponibles en la instancia local `localhost\SQLEXPRESS`:
 
 ~~~powershell
-sqlcmd -S localhost -E -C -b -Q "SELECT name, compatibility_level FROM sys.databases WHERE name LIKE '%Musicoterapia%';"
+sqlcmd -S 'localhost\SQLEXPRESS' -E -C -b -Q "SELECT name, compatibility_level FROM sys.databases WHERE name LIKE '%Musicoterapia%';"
 ~~~
 
 Si prefieres usar TCP (o `SQLEXPRESS`), habilita TCP/IP en **SQL Server Configuration Manager → Configuración de red de SQL Server → Protocolos → TCP/IP**, asigna el puerto `1433` en **IPAll → Puerto TCP** y reinicia el servicio. **No uses el puerto `1434`**: en SQL Server ese puerto corresponde a la *Dedicated Administrator Connection (DAC)* y solo permite una conexión a la vez, lo que hace fallar la segunda conexión hacia el Datamart (`SQLSTATE 08001`). [Propiedades de TCP/IP en SQL Server](https://learn.microsoft.com/en-us/sql/tools/configuration-manager/tcp-ip-properties-ip-addresses-tab)
 
 La instalación comprobada tiene `BD_Musicoterapia_Alzheimer` y `Datamart_Musicoterapia_Alzheimer`. Si ya están cargadas, puedes continuar con la configuración de `.env`.
 
-Para una instancia nueva, ejecuta desde la raíz del repositorio `python .\scripts\cargar_oltp.py local` y después `.\scripts\Refrescar-Datamart-Docente.ps1 -Inicializar`. Los comandos usan los SQL oficiales de `scripts/`.
-
-- Para preparar un Datamart docente nuevo para la app web, ejecuta [005_datamart_indicadores.sql](database/migrations/005_datamart_indicadores.sql) después de la carga docente. Prepara los hechos de apoyo y calcula K4 en segundos. Los scripts usan `GENERATE_SERIES` y requieren compatibilidad 160 o superior. [Requisito de GENERATE_SERIES](https://learn.microsoft.com/en-us/sql/t-sql/functions/generate-series-transact-sql)
+Para una instancia nueva, ejecuta desde la raíz `python .\scripts\01_OLTP_Creacion_y_Carga\cargar_oltp.py local` y después `.\scripts\05_Datamart_Ejecucion_y_Refresco\Refrescar-Datamart-Docente.ps1 -Inicializar`. Los scripts requieren SQL Server 2022 o posterior y compatibilidad 160 o superior. [Comandos de carga](../scripts/COMANDOS.md)
 
 ### Configurar el archivo .env
 
@@ -65,8 +63,8 @@ notepad .env
 Revisa estos valores. Si cambió el nombre, driver o puerto, ajusta la cadena correspondiente.
 
 ~~~dotenv
-SQLSERVER_CONNECTION_STRING=DRIVER={ODBC Driver 18 for SQL Server};SERVER=localhost;DATABASE=BD_Musicoterapia_Alzheimer;Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes
-SQLSERVER_DATAMART_CONNECTION_STRING=DRIVER={ODBC Driver 18 for SQL Server};SERVER=localhost;DATABASE=Datamart_Musicoterapia_Alzheimer;Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes
+SQLSERVER_CONNECTION_STRING=DRIVER={ODBC Driver 18 for SQL Server};SERVER=localhost\SQLEXPRESS;DATABASE=BD_Musicoterapia_Alzheimer;Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes
+SQLSERVER_DATAMART_CONNECTION_STRING=DRIVER={ODBC Driver 18 for SQL Server};SERVER=localhost\SQLEXPRESS;DATABASE=Datamart_Musicoterapia_Alzheimer;Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes
 APP_SOLO_LECTURA=true
 AUTH_COOKIE_SECURE=false
 ~~~
@@ -78,7 +76,7 @@ Para usar SQLEXPRESS, las variables `AZURE_SQL_OLTP_URL` y `AZURE_SQL_DATAMART_U
 La aplicación seguirá en tu equipo y consultará Azure por TLS. Confirma estos puntos:
 
 - **Conexión.** Necesitas el nombre completo del servidor `servidor.database.windows.net`, los nombres de la OLTP y del Datamart, y credenciales SQL de aplicación. Ambos nombres pueden coincidir si esa base contiene los dos modelos bajo `dbo`.
-- **Datos.** La OLTP debe incluir las tablas operativas, roles y cuentas. El Datamart debe tener datos en `DimPaciente`, `DimTiempo`, `DimCuidador`, `HechoAdherencia`, `HechoRespuestaDiaria`, `HechoPuntajeValido` y `HechoTurnoDiario`. Si partes de los scripts locales, adapta sus referencias entre bases antes de ejecutar la carga en Azure. [Migración de bases a Azure SQL Database](https://learn.microsoft.com/en-us/data-migration/sql-server/database/assessment-rules)
+- **Datos.** La OLTP debe incluir las tablas operativas, roles y cuentas. El Datamart requiere las seis dimensiones y los cinco hechos principales. Si partes de los scripts locales, adapta sus referencias entre bases antes de ejecutar la carga en Azure. [Migración de bases a Azure SQL Database](https://learn.microsoft.com/en-us/data-migration/sql-server/database/assessment-rules)
 - **Permisos.** La cuenta SQL de aplicación necesita lectura en ambas bases. Para abrir y cerrar sesiones requiere también `SELECT`, `INSERT` y `DELETE` sobre `dbo.sesion_autenticacion` en la OLTP. Si falta esa tabla, el administrador ejecuta `database/migrations/002_autenticacion.sql` en la transaccional.
 - **Red.** Si Azure usa acceso público, el administrador abre **Redes → Acceso público**, selecciona **Redes seleccionadas**, agrega la **IP pública del equipo** y guarda. Comprueba el puerto con `Test-NetConnection servidor.database.windows.net -Port 1433`. Prueba también el acceso a cada base con SSMS para confirmar que Azure acepta las credenciales desde el equipo. [Firewall de Azure SQL](https://learn.microsoft.com/en-us/azure/azure-sql/database/firewall-create-server-level-portal-quickstart?view=azuresql)
 
@@ -129,7 +127,7 @@ Mantén PowerShell abierto y sigue estas comprobaciones.
 | Abre la API pero falta la pantalla | Ejecuta `npm.cmd run build --prefix frontend` y reinicia Uvicorn para que encuentre `frontend/dist`. |
 | `/api/salud` devuelve 503 | Revisa la conexión transaccional. En SQLEXPRESS comprueba TCP y la cadena ODBC. En Azure verifica IP autorizada, servidor, base y credenciales SQL. |
 | `datamart.estado` devuelve `no_disponible` | Revisa la segunda conexión y sus permisos de lectura. |
-| El tablero muestra «Sin datos» o falla | Revisa los filtros, los permisos del rol y que el Datamart tenga los datos y tablas de la migración 005. |
+| El tablero muestra «Sin datos» o falla | Revisa los filtros, los permisos del rol y la carga de los cinco hechos del Datamart. |
 | Usuario o contraseña incorrectos | Comprueba con el administrador que la cuenta de la aplicación esté activa en `dbo.usuario_sistema` y tenga una contraseña habilitada. |
 | Azure responde pero el login no abre sesión | Comprueba `dbo.sesion_autenticacion` y sus permisos. Para la prueba en Windows usa `localhost` en Edge o Chrome. |
 

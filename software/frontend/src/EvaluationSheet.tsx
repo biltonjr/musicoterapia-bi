@@ -102,7 +102,7 @@ function EvaluationSources() {
     <p><strong>Fuente de la tabla</strong> Datamart · HechoEvaluacionCmaiCsdd · Fichas FR02, FR05 y FR06.</p>
     <details>
       <summary>Grano, medidas y referencias</summary>
-      <p>Cada evaluación se reparte entre las exposiciones registradas desde la evaluación basal. En un corte por música, intervención o cuidador, los conteos pueden ser fraccionarios.</p>
+      <p>Cada evaluación se reparte entre las unidades de exposición desde la evaluación basal. Cada pista reproducida aporta una unidad. Una sesión sin pista registrada aporta una unidad sin detalle. El desglose por cuidador suma las unidades de sus sesiones y puede mostrar conteos fraccionarios.</p>
       <p>El periodo selecciona la fecha de evaluación. Cada par une la evaluación basal (inicial) del paciente con su último seguimiento válido dentro del periodo, y se contabiliza en la fecha de ese seguimiento. La evaluación basal puede estar fuera del periodo elegido. Es la misma regla de K2 y K3 del tablero.</p>
       {instruments.map(instrument => <div key={instrument}>
         <strong>{instrument.toUpperCase()}</strong>

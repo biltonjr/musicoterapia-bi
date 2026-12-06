@@ -43,7 +43,7 @@ CROSS JOIN dbo.v_ver_kpiCognitiva AS m
 CROSS JOIN dbo.v_ver_kpiAgitacion AS g;
 GO
 
--- KPI desde los hechos de la aplicación (07b)
+-- KPI de referencia desde los hechos auxiliares (07b)
 CREATE OR ALTER VIEW dbo.v_ver_appRespuesta AS
 SELECT K1 = 100.0 * SUM(Positivas) / NULLIF(SUM(Positivas + Neutras + Negativas), 0),
        K6 = SUM(MinutosRespuesta) / NULLIF(SUM(ConRespuesta), 0)
@@ -151,10 +151,10 @@ JOIN sys.partitions AS p ON p.object_id = t.object_id AND p.index_id IN (0, 1)
 GROUP BY t.name
 ORDER BY t.name;
 
-PRINT '--- 2. KPI del datamart frente a los hechos de la aplicación (K4 solo existe en el datamart)';
+PRINT '--- 2. Control global de carga frente a los hechos auxiliares (K4 sin referencia auxiliar)';
 SELECT kpi, valor INTO #kpiDatamart FROM dbo.v_ver_kpiDatamartFilas;
 SELECT kpi, valor INTO #kpiApp FROM dbo.v_ver_kpiAppFilas;
-SELECT d.kpi, datamart = d.valor, aplicacion = a.valor,
+SELECT d.kpi, datamart = d.valor, auxiliares = a.valor,
        coincide = CASE WHEN a.valor IS NULL THEN '-' WHEN ABS(d.valor - a.valor) < 0.0005 THEN 'Sí' ELSE 'NO' END
 FROM #kpiDatamart AS d
 LEFT JOIN #kpiApp AS a ON a.kpi = d.kpi
@@ -182,4 +182,134 @@ FROM dbo.v_ver_repartoAgitacion;
 
 PRINT '--- 5. Miembros de dimensión sin correspondencia en el OLTP (deben ser 0)';
 SELECT pacientes = COUNT(*) FROM dbo.DimPaciente AS d LEFT JOIN dbo.v_datosPaciente AS o ON o.idPaciente = d.idPaciente WHERE o.idPaciente IS NULL;
+GO
+
+-- 6. Verificación por corte. Ajuste los cuatro parámetros.
+PRINT '--- 6. KPI por escenario, población y fechas';
+DECLARE @Escenario nvarchar(30) = N'HIBRIDO',
+        @Poblacion nvarchar(10) = N'incluidos',
+        @Desde date = '20230101',
+        @Hasta date = '20231231';
+
+SET NOCOUNT ON;
+
+IF @Escenario IS NULL OR @Escenario NOT IN (N'HIBRIDO', N'SINTETICO_IA')
+    OR @Poblacion IS NULL OR @Poblacion NOT IN (N'incluidos', N'todos')
+    OR @Desde IS NULL OR @Hasta IS NULL OR @Desde > @Hasta
+    OR @Hasta = '99991231' OR DATEDIFF(day, @Desde, @Hasta) > 3660
+    THROW 50010, N'Compruebe el escenario, la población y el intervalo.', 1;
+
+CREATE TABLE #Resultado (Kpi char(2) PRIMARY KEY, Valor decimal(19,4) NULL, Base bigint NOT NULL);
+
+SELECT KeyPaciente INTO #Pacientes
+FROM dbo.DimPaciente
+WHERE Escenario = @Escenario AND (@Poblacion = N'todos' OR Inclusion = N'Incluido');
+CREATE UNIQUE CLUSTERED INDEX IX_Pacientes ON #Pacientes (KeyPaciente);
+
+SELECT t.Mes,
+       positivas = ROUND(SUM(h.ParticipacionesPositivas), 0),
+       no_positivas = ROUND(SUM(h.ParticipacionesValoradas - h.ParticipacionesPositivas), 0),
+       minutos = ROUND(SUM(h.MinutosHastaPrimeraRespuesta), 2),
+       respuestas = ROUND(SUM(h.SesionesConRespuesta), 0)
+INTO #Respuesta
+FROM dbo.HechoSesiones AS h
+JOIN #Pacientes AS p ON p.KeyPaciente = h.KeyPaciente
+JOIN dbo.DimTiempo AS t ON t.KeyTiempo = h.KeyTiempo
+WHERE t.idTiempo BETWEEN @Desde AND @Hasta
+GROUP BY t.Mes;
+
+INSERT #Resultado
+SELECT 'K1', 100.0 * SUM(positivas) / NULLIF(SUM(positivas + no_positivas), 0),
+       COALESCE(SUM(positivas + no_positivas), 0) FROM #Respuesta
+UNION ALL
+SELECT 'K6', SUM(minutos) / NULLIF(SUM(respuestas), 0), COALESCE(SUM(respuestas), 0) FROM #Respuesta;
+
+SELECT h.KeyPaciente, t.idTiempo AS Fecha,
+       pc = SUM(h.PuntajeCmai), nc = SUM(h.EvaluacionesConCmai),
+       ps = SUM(h.PuntajeCsdd), ns = SUM(h.EvaluacionesConCsdd),
+       par_cmai = SUM(SUM(h.ParesValidosCmai)) OVER (PARTITION BY h.KeyPaciente),
+       par_csdd = SUM(SUM(h.ParesValidosCsdd)) OVER (PARTITION BY h.KeyPaciente)
+INTO #Dias
+FROM dbo.HechoEvaluacionCmaiCsdd AS h
+JOIN #Pacientes AS p ON p.KeyPaciente = h.KeyPaciente
+JOIN dbo.DimTiempo AS t ON t.KeyTiempo = h.KeyTiempo
+GROUP BY h.KeyPaciente, t.idTiempo;
+
+SELECT KeyPaciente, Fecha, 'K2' AS Kpi, ROUND(pc / nc, 2) AS Puntaje
+INTO #Puntajes
+FROM #Dias WHERE nc > 0.5 AND par_cmai > 0.5
+UNION ALL
+SELECT KeyPaciente, Fecha, 'K3', ROUND(ps / ns, 2)
+FROM #Dias WHERE ns > 0.5 AND par_csdd > 0.5;
+
+SELECT *,
+       FechaBasal = MIN(Fecha) OVER (PARTITION BY KeyPaciente, Kpi),
+       Basal = FIRST_VALUE(Puntaje) OVER (PARTITION BY KeyPaciente, Kpi ORDER BY Fecha)
+INTO #Basales
+FROM #Puntajes;
+
+SELECT Kpi, Basal - Puntaje AS Reduccion,
+       ROW_NUMBER() OVER (PARTITION BY KeyPaciente, Kpi ORDER BY Fecha DESC) AS Orden
+INTO #Seguimientos
+FROM #Basales
+WHERE Fecha > FechaBasal AND Fecha BETWEEN @Desde AND @Hasta;
+
+INSERT #Resultado
+SELECT k.Kpi, AVG(s.Reduccion), COUNT_BIG(s.Orden)
+FROM (VALUES ('K2'), ('K3')) AS k(Kpi)
+LEFT JOIN #Seguimientos AS s ON s.Kpi = k.Kpi AND s.Orden = 1
+GROUP BY k.Kpi;
+
+INSERT #Resultado
+SELECT 'K4', 100.0 * SUM(CONVERT(bigint, h.PacientesQueCumplenDosis)) /
+                 NULLIF(SUM(CONVERT(bigint, h.PacientesEnIntervencion)), 0),
+       COALESCE(SUM(CONVERT(bigint, h.PacientesEnIntervencion)), 0)
+FROM dbo.HechoAdherencia AS h
+JOIN #Pacientes AS p ON p.KeyPaciente = h.KeyPaciente
+JOIN dbo.DimTiempo AS t ON t.KeyTiempo = h.KeyTiempo
+WHERE t.idTiempo BETWEEN DATETRUNC(iso_week, @Desde) AND DATETRUNC(iso_week, @Hasta);
+
+SELECT Puntaje = CAST(ROUND(SUM(h.PuntajeMmse) / SUM(h.EvaluacionesConMmse), 2) AS decimal(9,2)),
+       ROW_NUMBER() OVER (PARTITION BY h.KeyPaciente ORDER BY t.idTiempo DESC) AS Orden
+INTO #Mmse
+FROM dbo.HechoEvaluacionCognitiva AS h
+JOIN #Pacientes AS p ON p.KeyPaciente = h.KeyPaciente
+JOIN dbo.DimTiempo AS t ON t.KeyTiempo = h.KeyTiempo
+WHERE t.idTiempo BETWEEN @Desde AND @Hasta
+GROUP BY h.KeyPaciente, t.idTiempo
+HAVING SUM(h.EvaluacionesConMmse) > 0.5;
+
+INSERT #Resultado
+SELECT 'K5', AVG(Puntaje), COUNT_BIG(*) FROM #Mmse WHERE Orden = 1;
+
+SELECT h.KeyPaciente, DATETRUNC(quarter, t.idTiempo) AS Trimestre,
+       Tasa = CAST(ROUND(SUM(h.EpisodiosAgitacion), 0) AS decimal(19,9))
+              / ROUND(SUM(h.TurnosObservadosValidos), 0)
+INTO #Tasas
+FROM dbo.HechoAgitacionPorTurno AS h
+JOIN #Pacientes AS p ON p.KeyPaciente = h.KeyPaciente
+JOIN dbo.DimTiempo AS t ON t.KeyTiempo = h.KeyTiempo
+WHERE t.idTiempo BETWEEN @Desde AND @Hasta
+GROUP BY h.KeyPaciente, DATETRUNC(quarter, t.idTiempo)
+HAVING ROUND(SUM(h.TurnosObservadosValidos), 0) > 0;
+
+SELECT KeyPaciente, Trimestre, Tasa,
+       Inicial = MIN(Trimestre) OVER (PARTITION BY KeyPaciente),
+       Reciente = MAX(Trimestre) OVER (PARTITION BY KeyPaciente)
+INTO #Extremos
+FROM #Tasas;
+
+SELECT Reduccion = MAX(CASE WHEN Trimestre = Inicial THEN Tasa END)
+                   - MAX(CASE WHEN Trimestre = Reciente THEN Tasa END)
+INTO #Diferencias
+FROM #Extremos
+WHERE Inicial <> Reciente
+GROUP BY KeyPaciente;
+
+INSERT #Resultado
+SELECT 'K7', AVG(Reduccion), COUNT_BIG(*) FROM #Diferencias;
+
+SELECT Kpi, Valor, Base FROM #Resultado ORDER BY Kpi;
+DROP TABLE #Resultado, #Pacientes, #Respuesta, #Dias, #Puntajes, #Basales,
+           #Seguimientos, #Mmse, #Tasas, #Extremos, #Diferencias;
 GO

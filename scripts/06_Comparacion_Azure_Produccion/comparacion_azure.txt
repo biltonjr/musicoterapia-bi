@@ -10,20 +10,9 @@ BD_Musicoterapia_Alzheimer       FILAS     caracteristica_musical             2.
 BD_Musicoterapia_Alzheimer       FILAS     centro_atencion                   36.000000      36.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     clasificacion_observacion     138569.000000  138569.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     diagnostico_paciente          108738.000000  108738.000000 Sí      
-BD_Musicoterapia_Alzheimer       FILAS     DimCuidador                                       0.000000 FALTA   
-BD_Musicoterapia_Alzheimer       FILAS     DimIntervencion                                   0.000000 FALTA   
-BD_Musicoterapia_Alzheimer       FILAS     DimMusica                                         0.000000 FALTA   
-BD_Musicoterapia_Alzheimer       FILAS     DimPaciente                                       0.000000 FALTA   
-BD_Musicoterapia_Alzheimer       FILAS     DimTiempo                                         0.000000 FALTA   
-BD_Musicoterapia_Alzheimer       FILAS     DimTurno                                          0.000000 FALTA   
 BD_Musicoterapia_Alzheimer       FILAS     etiqueta_musical                  46.000000      46.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     evaluacion_paciente           199342.000000  199342.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     exposicion_musical           1021149.000000 1021149.000000 Sí      
-BD_Musicoterapia_Alzheimer       FILAS     HechoAdherencia                                   0.000000 FALTA   
-BD_Musicoterapia_Alzheimer       FILAS     HechoAgitacionPorTurno                            0.000000 FALTA   
-BD_Musicoterapia_Alzheimer       FILAS     HechoEvaluacionCmaiCsdd                           0.000000 FALTA   
-BD_Musicoterapia_Alzheimer       FILAS     HechoEvaluacionCognitiva                          0.000000 FALTA   
-BD_Musicoterapia_Alzheimer       FILAS     HechoSesiones                                     0.000000 FALTA   
 BD_Musicoterapia_Alzheimer       FILAS     instrumento_evaluacion             6.000000       6.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     lista_reproduccion                42.000000      42.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     lista_reproduccion_cancion       485.000000     485.000000 Sí      
@@ -37,7 +26,7 @@ BD_Musicoterapia_Alzheimer       FILAS     permiso                           16.
 BD_Musicoterapia_Alzheimer       FILAS     resultado_evaluacion          530141.000000  530141.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     rol_permiso                       25.000000      25.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     rol_sistema                        4.000000       4.000000 Sí      
-BD_Musicoterapia_Alzheimer       FILAS     sesion_autenticacion                             11.000000 FALTA   
+BD_Musicoterapia_Alzheimer       FILAS     sesion_autenticacion                              1.000000 FALTA   
 BD_Musicoterapia_Alzheimer       FILAS     sesion_musical                186802.000000  186802.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     sintoma_visita                425684.000000  425684.000000 Sí      
 BD_Musicoterapia_Alzheimer       FILAS     usuario_sistema                    9.000000       9.000000 Sí      
@@ -53,7 +42,6 @@ Datamart_Musicoterapia_Alzheimer FILAS     DimTiempo                       1094.
 Datamart_Musicoterapia_Alzheimer FILAS     DimTurno                           3.000000       3.000000 Sí      
 Datamart_Musicoterapia_Alzheimer FILAS     HechoAdherencia               710378.000000  710378.000000 Sí      
 Datamart_Musicoterapia_Alzheimer FILAS     HechoAgitacionPorTurno       6110984.000000 6110984.000000 Sí      
-Datamart_Musicoterapia_Alzheimer FILAS     HechoComposicionExperiencia                     882.000000 FALTA   
 Datamart_Musicoterapia_Alzheimer FILAS     HechoEvaluacionCmaiCsdd      2267901.000000 2267901.000000 Sí      
 Datamart_Musicoterapia_Alzheimer FILAS     HechoEvaluacionCognitiva      289455.000000  289455.000000 Sí      
 Datamart_Musicoterapia_Alzheimer FILAS     HechoPuntajeValido            246231.000000  246231.000000 Sí      

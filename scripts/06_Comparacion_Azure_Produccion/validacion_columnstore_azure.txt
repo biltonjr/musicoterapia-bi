@@ -1,0 +1,93 @@
+﻿mes|positivas|no_positivas|minutos_respuesta|con_respuesta|respuestas_observadas|sin_respuesta
+---|---------|------------|-----------------|-------------|---------------------|-------------
+2022-01|193|357|1172.73|267|267|177
+2022-02|232|403|1329.60|297|297|187
+2022-03|480|884|2359.95|586|586|496
+2022-04|496|866|2898.21|664|664|422
+2022-05|841|1438|3725.31|848|848|872
+2022-06|809|1478|4214.09|902|902|843
+2022-07|1013|1868|5429.60|1308|1308|991
+2022-08|1234|2161|5991.89|1285|1285|1284
+2022-09|1314|2143|6364.05|1532|1532|1170
+2022-10|1258|2269|6301.83|1446|1446|1283
+2022-11|1385|2209|6796.42|1510|1510|1252
+2022-12|1297|2157|6167.69|1401|1401|1208
+2023-01|1289|2211|6492.60|1506|1506|1183
+2023-02|1129|2012|5480.03|1256|1256|1058
+2023-03|1423|2288|6869.89|1564|1564|1292
+2023-04|1224|1997|5964.97|1352|1352|1108
+2023-05|1411|2528|6827.45|1511|1511|1375
+2023-06|1315|2120|6452.19|1564|1564|1152
+2023-07|1339|2278|6235.19|1453|1453|1261
+2023-08|1337|2330|6087.00|1493|1493|1299
+2023-09|1202|2161|6183.75|1435|1435|1201
+2023-10|1262|2324|5989.86|1525|1525|1171
+2023-11|1337|2297|7042.70|1674|1674|1260
+2023-12|1288|2139|6182.68|1632|1632|1031
+2024-01|1512|2521|7742.38|1769|1769|1306
+2024-02|1231|2028|6073.07|1572|1572|1009
+2024-03|1253|2064|6226.52|1460|1460|1146
+2024-04|1019|1864|4989.96|1250|1250|920
+2024-05|986|1723|5080.54|1293|1293|779
+2024-06|766|1250|3623.05|866|866|648
+2024-07|666|1210|3371.89|816|816|630
+2024-08|500|947|2139.22|600|600|432
+2024-09|291|504|1401.07|280|280|296
+2024-10|266|441|1474.72|373|373|219
+2024-11|6|14|18.24|4|4|12
+instrumento|pares|reduccion|promedio_basal|promedio_seguimiento|suma_basal|suma_seguimiento|suma_reduccion|respondedores|basales_sobre_corte|cruces_corte
+-----------|-----|---------|--------------|--------------------|----------|----------------|--------------|-------------|-------------------|------------
+CMAI|9309|1.458158|66.873885|65.415726|622529.000000|608955.000000|13574.000000|131|9309|0
+CSDD|9309|1.517993|15.003544|13.485551|139668.000000|125537.000000|14131.000000|0|9309|1584
+paciente_semanas|cumplen
+----------------|-------
+306503|20570
+pacientes|promedio|suma_puntaje|variacion|suma_variacion|promedio_inicial|pacientes_con_variacion
+---------|--------|------------|---------|--------------|----------------|-----------------------
+6519|19.585979|127681.000000|-4.500251|-26808.000000|23.819036|5957
+pacientes_comparables|tasa_inicial|tasa_reciente|suma_reduccion|reduccion|turnos_comparados|episodios_inicial|turnos_inicial|episodios_reciente|turnos_reciente
+---------------------|------------|-------------|--------------|---------|-----------------|-----------------|--------------|------------------|---------------
+8717|2.5066508883389691006|2.4970814190844017619|83.4170634920634920634|.0095694692545673387|166038|207889|83037|207398|83001
+consulta|segundos
+--------|--------
+K1/K6 respuesta (HechoSesiones)|.21
+K2/K3 pares (HechoEvaluacionCmaiCsdd)|1.53
+K4 adherencia (HechoAdherencia)|.07
+K5 MMSE (HechoEvaluacionCognitiva)|.37
+K7 agitacion (HechoAgitacionPorTurno)|.64
+hecho|indice|lecturas_en_esta_validacion|ultima_lectura_utc
+-----|------|---------------------------|------------------
+HechoAdherencia|NCCI_HechoAdherencia|2|2026-12-06 03:35:44.710
+HechoAgitacionPorTurno|NCCI_HechoAgitacionPorTurno|2|2026-12-06 03:35:45.180
+HechoEvaluacionCmaiCsdd|NCCI_HechoEvaluacionCmaiCsdd|4|2026-12-06 03:35:43.220
+HechoEvaluacionCognitiva|NCCI_HechoEvaluacionCognitiva|2|2026-12-06 03:35:44.790
+HechoSesiones|NCCI_HechoSesiones|2|2026-12-06 03:35:42.983
+usa_columnstore|modo_lotes|ejecuciones|segundos_promedio|ultima_ejecucion_utc|consulta
+---------------|----------|-----------|-----------------|--------------------|--------
+SI|SI|1|.60|2026-12-06 03:35:45.180|(@P1 nvarchar(4000), @P2 bit, @P3 date, @P4 date, @P5 nvarchar(4000), @P6 nvarchar(4000), 
+SI|SI|1|.35|2026-12-06 03:35:44.790|(@P1 nvarchar(4000), @P2 bit, @P3 date, @P4 date, @P5 nvarchar(4000), @P6 nvarchar(4000), 
+SI|SI|1|.06|2026-12-06 03:35:44.710|(@P1 nvarchar(4000), @P2 bit, @P3 date, @P4 date, @P5 nvarchar(4000), @P6 nvarchar(4000), 
+SI|SI|1|1.47|2026-12-06 03:35:43.220|(@P1 nvarchar(4000), @P2 bit, @P3 nvarchar(4000), @P4 nvarchar(4000), @P5 nvarchar(4000), 
+SI|SI|1|.18|2026-12-06 03:35:42.983|(@P1 nvarchar(4000), @P2 bit, @P3 date, @P4 date, @P5 nvarchar(4000), @P6 nvarchar(4000), 
+SI|SI|4|.95|2026-12-06 03:31:36.037|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 DATE,@P4 DATE,@P5 NVARCHAR(MAX),@P6 NVARCHAR(MAX),@P7 INT,@
+SI|SI|4|.05|2026-12-06 03:31:35.887|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 DATE,@P4 DATE,@P5 NVARCHAR(MAX),@P6 NVARCHAR(MAX)) SELECT C
+SI|SI|6|1.21|2026-12-06 03:31:35.663|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 DATE,@P4 DATE,@P5 INT,@P6 INT) WITH sumas AS (     SELECT h
+SI|SI|6|.09|2026-12-06 03:31:35.450|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 DATE,@P4 DATE) SELECT p.CdrInicial AS cdr,        COALESCE(
+SI|SI|6|.10|2026-12-06 03:31:35.247|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 DATE,@P4 DATE) WITH dias AS (     SELECT h.KeyPaciente, p.C
+SI|SI|4|.95|2026-12-06 03:31:34.907|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 DATE,@P4 DATE,@P5 NVARCHAR(MAX),@P6 NVARCHAR(MAX)) WITH dia
+SI|SI|6|2.65|2026-12-06 03:31:32.367|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 DATE,@P4 DATE) WITH dias AS (     SELECT h.KeyPaciente, p.C
+SI|SI|6|.10|2026-12-06 03:31:32.220|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 DATE,@P4 DATE,@P5 INT,@P6 INT) SELECT p.CdrInicial AS cdr, 
+SI|SI|4|2.86|2026-12-06 03:31:31.133|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 NVARCHAR(MAX),@P4 NVARCHAR(MAX),@P5 DATE,@P6 DATE) WITH dia
+SI|SI|4|.27|2026-12-06 03:31:30.670|(@P1 NVARCHAR(MAX),@P2 BIT,@P3 DATE,@P4 DATE,@P5 NVARCHAR(MAX),@P6 NVARCHAR(MAX),@P7 INT,@
+SI|SI|1|.00|2026-12-06 03:31:16.337|(@P1 DATE,@P2 DATE,@P3 NVARCHAR(MAX),@P4 NVARCHAR(MAX),@P5 INT,@P6 INT,@P7 INT,@P8 INT)   
+SI|SI|1|.00|2026-12-06 03:31:16.323|(@P1 DATE,@P2 DATE,@P3 NVARCHAR(MAX),@P4 NVARCHAR(MAX),@P5 INT,@P6 INT,@P7 INT,@P8 INT)   
+SI|SI|1|.00|2026-12-06 03:31:16.320|(@P1 DATE,@P2 DATE,@P3 NVARCHAR(MAX),@P4 NVARCHAR(MAX),@P5 INT,@P6 INT,@P7 INT,@P8 INT)   
+SI|SI|1|.18|2026-12-06 03:31:15.607|(@P1 NVARCHAR(MAX),@P2 NVARCHAR(MAX),@P3 INT,@P4 DATE,@P5 DATE,@P6 NVARCHAR(MAX))         
+SI|SI|1|.93|2026-12-06 03:31:15.387|(@P1 DATE,@P2 DATE,@P3 NVARCHAR(MAX),@P4 NVARCHAR(MAX),@P5 INT,@P6 INT,@P7 INT,@P8 INT)   
+SI|SI|1|.00|2026-12-06 03:31:15.010|(@P1 DATE,@P2 DATE,@P3 NVARCHAR(MAX),@P4 NVARCHAR(MAX),@P5 INT,@P6 INT,@P7 INT,@P8 INT)   
+SI|SI|1|.00|2026-12-06 03:31:14.997|(@P1 DATE,@P2 DATE,@P3 NVARCHAR(MAX),@P4 NVARCHAR(MAX),@P5 INT,@P6 INT,@P7 INT,@P8 INT)   
+SI|SI|1|.00|2026-12-06 03:31:14.990|(@P1 DATE,@P2 DATE,@P3 NVARCHAR(MAX),@P4 NVARCHAR(MAX),@P5 INT,@P6 INT,@P7 INT,@P8 INT)   
+SI|SI|1|.15|2026-12-06 03:31:14.110|(@P1 NVARCHAR(MAX),@P2 NVARCHAR(MAX),@P3 INT,@P4 DATE,@P5 DATE,@P6 NVARCHAR(MAX))         
+SI|SI|1|1.12|2026-12-06 03:31:13.863|(@P1 DATE,@P2 DATE,@P3 NVARCHAR(MAX),@P4 NVARCHAR(MAX),@P5 INT,@P6 INT,@P7 INT,@P8 INT)   
+SI|SI|1|.07|2026-12-06 03:31:13.860|(@P1 NVARCHAR(MAX),@P2 NVARCHAR(MAX),@P3 INT,@P4 DATE,@P5 DATE,@P6 NVARCHAR(MAX),@P7 NVARC
+Tiempo: 5 s

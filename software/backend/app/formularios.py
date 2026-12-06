@@ -15,7 +15,7 @@ from .db import (
     connection, fetch_all, fetch_one, sqlstate,
 )
 from .indicadores import AlzheimerLevel, Scenario, cdr_code, cdr_label, monday
-from .pacientes import PATIENT_PAGE_SIZE, code_prefix_pattern, page_result
+from .pacientes import PATIENT_PAGE_SIZE, code_prefix_pattern, page_result, read_preferences
 from .patient_directory import PATIENT_FIELDS, patient_directory
 
 
@@ -36,6 +36,7 @@ FORM_CATALOG: dict[str, dict[str, str]] = {
 }
 
 FORM_ORDER: tuple[FormCode, ...] = ("FR01", "FR02", "FR03", "FR04", "FR05", "FR06", "FR07", "FR08")
+FR01_PREFERENCES = {**FORM_CATALOG["FR01"], "nombre": "Preferencias musicales", "solo_preferencias": True}
 
 
 def _num(value):
@@ -301,12 +302,22 @@ def patient_forms_summary(patient_id: int, user: AuthenticatedUser):
     owner_only = user.alcance_datos != "GLOBAL"
     owner_id = user.id_usuario_sistema
     allowed = set(user.permisos.fichas_lectura)
+    only_preferences = user.rol == "TERAPEUTA"
+    if only_preferences and not user.permisos.registrar_preferencias:
+        allowed.discard("FR01")
     try:
         with connection(query_timeout=15) as conn:
             patient = _check_patient_access(conn, patient_id, user)
-            alzheimer_profile = read_alzheimer_profile(conn, patient_id) if "FR01" in allowed else None
+            alzheimer_profile = None
+            fr01_count = 0
+            if "FR01" in allowed:
+                if only_preferences:
+                    fr01_count = int(_fr01_preferences(conn, patient_id) is not None)
+                else:
+                    alzheimer_profile = read_alzheimer_profile(conn, patient_id)
+                    fr01_count = fetch_one(conn, "SELECT COUNT_BIG(*) AS n FROM dbo.visita_clinica WHERE id_paciente = ?", (patient_id,))["n"]
             counts = {
-                "FR01": fetch_one(conn, "SELECT COUNT_BIG(*) AS n FROM dbo.visita_clinica WHERE id_paciente = ?", (patient_id,))["n"],
+                "FR01": fr01_count,
                 "FR02": fetch_one(
                     conn,
                     """SELECT COUNT_BIG(*) AS n
@@ -349,7 +360,7 @@ def patient_forms_summary(patient_id: int, user: AuthenticatedUser):
             else:
                 counts["FR04"] = 0
 
-            if owner_only:
+            if not allowed.intersection(("FR05", "FR06", "FR07")):
                 counts["FR05"] = 0
                 counts["FR06"] = 0
                 counts["FR07"] = 0
@@ -386,13 +397,20 @@ def patient_forms_summary(patient_id: int, user: AuthenticatedUser):
 
     formularios = [
         {
-            **FORM_CATALOG[code],
+            **(FR01_PREFERENCES if code == "FR01" and only_preferences else FORM_CATALOG[code]),
             "registros": counts[code] if code in allowed else 0,
             "restringido": code not in allowed,
         }
         for code in FORM_ORDER
     ]
     return {"fuente": "OLTP", "paciente": patient, "perfil_alzheimer": alzheimer_profile, "formularios": formularios}
+
+
+def _fr01_preferences(conn, patient_id: int) -> dict | None:
+    row = read_preferences(conn, patient_id)
+    if row and (row["preferencias"] or row["musica_a_evitar"]):
+        return {field: row[field] for field in ("preferencias", "musica_a_evitar")}
+    return None
 
 
 def _load_fr01(conn, patient_id: int, page: int, page_size: int) -> dict:
@@ -802,12 +820,22 @@ def patient_form_detail(
     tamano_pagina: int = Query(default=25, ge=1, le=100),
 ):
     owner_only = user.alcance_datos != "GLOBAL"
-    if codigo not in user.permisos.fichas_lectura:
+    only_preferences = codigo == "FR01" and user.rol == "TERAPEUTA"
+    if codigo not in user.permisos.fichas_lectura or (only_preferences and not user.permisos.registrar_preferencias):
         raise HTTPException(status_code=403, detail=f"Tu rol no tiene acceso a la ficha {codigo}")
 
     try:
         with connection(query_timeout=20) as conn:
             patient = _check_patient_access(conn, patient_id, user)
+            if only_preferences:
+                preferences = _fr01_preferences(conn, patient_id)
+                return {
+                    **FR01_PREFERENCES,
+                    "paciente": {field: patient[field] for field in ("id_paciente", "codigo_paciente", "escenario")},
+                    **_paginate_meta(int(preferences is not None), pagina, tamano_pagina),
+                    "preferencias_musicales": preferences,
+                    "registros": [],
+                }
             if codigo == "FR01":
                 payload = _load_fr01(conn, patient_id, pagina, tamano_pagina)
             elif codigo == "FR02":

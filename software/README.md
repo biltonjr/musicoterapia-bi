@@ -11,7 +11,7 @@ Aplicación web para explorar indicadores descriptivos de musicoterapia en los d
 - **Análisis por IA bajo demanda (header):** analiza toda la página visible o elementos específicos seleccionados. Usa **OpenAI (`gpt-5.4-mini`)** por defecto y permite cambiar a **Anthropic (Claude)**, **Google Gemini** o cualquier proveedor compatible con OpenAI (Ollama, OpenRouter, Groq, DeepSeek).
 - **FR01–FR04 operativos:** se conservan las vistas de Pacientes, Sesiones y Control semanal.
 - La API consulta la OLTP nueva en solo lectura y valida las cuentas y permisos existentes en `usuario_sistema`.
-- Ambas bases están en SQL Server local (`localhost` vía Shared Memory; evitar el puerto `1434` porque corresponde al Dedicated Admin Connection de conexión única).
+- Ambas bases están en la instancia local `localhost\SQLEXPRESS`.
 
 ## Plan de implementación por fases
 
@@ -37,7 +37,7 @@ La interfaz usa el proxy de Vite durante el desarrollo. Al compilarla, FastAPI p
 
 ## Iniciar en Windows
 
-Requisitos para este equipo: Python 3.12, Node.js, las dos bases del proyecto en SQL Server local (`BD_Musicoterapia_Alzheimer` y `Datamart_Musicoterapia_Alzheimer`) y **ODBC Driver 18 for SQL Server** (o Driver 17 ajustando `.env`). La configuración local predeterminada conecta a `SERVER=localhost` (Shared Memory; si prefieres TCP, habilita TCP/IP en el puerto `1433` y no uses `1434`, reservado para la DAC).
+Requisitos para este equipo: Python 3.12, Node.js, las dos bases del proyecto en SQL Server local (`BD_Musicoterapia_Alzheimer` y `Datamart_Musicoterapia_Alzheimer`) y **ODBC Driver 18 for SQL Server** (o Driver 17 ajustando `.env`). La configuración local predeterminada conecta a `SERVER=localhost\SQLEXPRESS`.
 
 El valor predeterminado de `APP_SOLO_LECTURA` es `true`. La conexión de escritura exige una base de pruebas independiente de las bases del proyecto.
 
@@ -62,7 +62,7 @@ El valor predeterminado de `APP_SOLO_LECTURA` es `true`. La conexión de escritu
 
 Para probar el formato de despliegue en el mismo equipo, ejecutar `npm run build` dentro de `frontend` y reiniciar la API. FastAPI servirá la interfaz compilada en `http://localhost:8000`.
 
-La carga docente se ejecuta con [Refrescar-Datamart-Docente.ps1](../scripts/Refrescar-Datamart-Docente.ps1). Para preparar sus tablas para el tablero web, [005_datamart_indicadores.sql](database/migrations/005_datamart_indicadores.sql) crea y llena los hechos de apoyo (`HechoRespuestaDiaria`, `HechoTurnoDiario`, `HechoPuntajeValido`) y aplica la dosis de K4 en segundos.
+El [refresco del Datamart](../scripts/05_Datamart_Ejecucion_y_Refresco/Refrescar-Datamart-Docente.ps1) carga los cinco hechos del tablero y los auxiliares de verificación. Consulta también los [comandos de instalación y verificación](../scripts/COMANDOS.md).
 
 ## Pruebas
 

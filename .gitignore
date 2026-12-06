@@ -16,3 +16,9 @@ __pycache__/
 .env.*
 !.env.example
 software/frontend/dist/
+
+# Datos personales de los integrantes (DNI, domicilios): no se publican
+/documentos/04_Integrantes.docx
+
+# Enlace local con el proyecto de Vercel
+.vercel/

@@ -1,6 +1,6 @@
 ﻿# Inicializa o refresca el Datamart docente en la instancia local.
 [CmdletBinding()]
-param([switch]$Inicializar)
+param([switch]$Inicializar, [string]$Servidor = 'localhost\SQLEXPRESS')
 
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path $PSScriptRoot -Parent
@@ -101,7 +101,7 @@ WHERE d.fase = 2 ORDER BY d.tabla;
 $temporal = [IO.Path]::GetTempFileName()
 try {
     [IO.File]::WriteAllLines($temporal, $comando, [Text.UTF8Encoding]::new($false))
-    sqlcmd -S 'lpc:localhost\SQLEXPRESS' -d 'master' -E -C -b -X1 -x -f 65001 -W -s '|' -t 3600 -i $temporal
+    sqlcmd -S $Servidor -d 'master' -E -C -b -X1 -x -f 65001 -W -s '|' -t 3600 -i $temporal
     if ($LASTEXITCODE -ne 0) { throw "sqlcmd terminó con código $LASTEXITCODE." }
 }
 finally {
