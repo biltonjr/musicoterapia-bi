@@ -11,7 +11,7 @@ Ejecutar en PowerShell, en el equipo con SQL Server Express local.
 | `03_Datamart_ETL_Dimensiones_y_Hechos` | `Datamart_02` a `Datamart_07c`: llenado de dimensiones y hechos, y limpieza de dimensiones. |
 | `04_Datamart_Verificacion` | `Datamart_08_Verificacion.sql`: filas, KPI, reparto y huérfanos. |
 | `05_Datamart_Ejecucion_y_Refresco` | `Datamart_Ejecutar.ps1` y `Refrescar-Datamart-Docente.ps1`, que ejecutan los scripts en orden. |
-| `06_Comparacion_Azure_Produccion` | `Comparar-Azure.ps1` y sus consultas; el resultado queda en `comparacion_azure.txt`. |
+| `06_Comparacion_Azure_Produccion` | `Comparar-Azure.ps1` y sus consultas (resultado en `comparacion_azure.txt`), y `Crear-Columnstore-Azure.ps1` con `Azure_Columnstore.sql`, que crea los índices columnstore en el datamart de Azure. |
 
 ## 1. OLTP `BD_Musicoterapia_Alzheimer`
 
@@ -65,6 +65,22 @@ local con los de `sql-bi-musica.database.windows.net`. Pide la contraseña en pa
 cd C:\Users\USERJSSV\Downloads\musicoterapia-bi\scripts\06_Comparacion_Azure_Produccion
 .\Comparar-Azure.ps1
 ```
+
+## 4. Índices columnstore en Azure (producción)
+
+Crea en el datamart de Azure los mismos índices columnstore de los 5 hechos que `Datamart_01` crea en local.
+No cambia columnas ni filas y se puede ejecutar varias veces: omite los índices que ya existen y reconstruye
+los que hayan quedado desactivados. Pide la contraseña en pantalla y no la guarda; si Azure está en pausa,
+reintenta. El resultado queda en `columnstore_azure.txt`. Los niveles Basic, S0, S1 y S2 no admiten
+columnstore; en ese caso el script se detiene sin cambiar nada.
+
+```powershell
+cd C:\Users\USERJSSV\Downloads\musicoterapia-bi\scripts\06_Comparacion_Azure_Produccion
+.\Crear-Columnstore-Azure.ps1
+```
+
+Si el datamart de Azure se recarga con los scripts 03 a 07, necesita estos índices: esos scripts los
+desactivan antes de vaciar cada hecho y los reconstruyen al final.
 
 ## Qué hace cada script del datamart
 

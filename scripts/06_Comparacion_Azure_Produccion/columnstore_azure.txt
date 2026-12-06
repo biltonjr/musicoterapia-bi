@@ -1,0 +1,19 @@
+﻿base|edicion|nivel
+----|-------|-----
+Datamart_Musicoterapia_Alzheimer|GeneralPurpose|GP_S_Gen5_2
+Warning: The join order has been enforced because a local join hint is used.
+hecho|indice|estado|mb
+-----|------|------|--
+HechoAdherencia|NCCI_HechoAdherencia|ACTIVO|1.9
+HechoAgitacionPorTurno|NCCI_HechoAgitacionPorTurno|ACTIVO|33.4
+HechoEvaluacionCmaiCsdd|NCCI_HechoEvaluacionCmaiCsdd|ACTIVO|27.1
+HechoEvaluacionCognitiva|NCCI_HechoEvaluacionCognitiva|ACTIVO|1.7
+HechoSesiones|NCCI_HechoSesiones|ACTIVO|7.6
+hecho|estado_grupo|grupos|filas
+-----|------------|------|-----
+HechoAdherencia|COMPRESSED|1|710378
+HechoAgitacionPorTurno|COMPRESSED|6|6110984
+HechoEvaluacionCmaiCsdd|COMPRESSED|3|2267901
+HechoEvaluacionCognitiva|COMPRESSED|1|289455
+HechoSesiones|COMPRESSED|1|1018405
+Tiempo: 98 s
