@@ -1,6 +1,8 @@
 # Archivos de la base de datos SQL Server (pesados y en uso por el motor); no se versionan
 /BD_Musicoterapia_Alzheimer.mdf
 /BD_Musicoterapia_Alzheimer_log.ldf
+/scripts/01_OLTP_Creacion_y_Carga/OLTP_02_Poblacion.sql
+/scripts/01_OLTP_Creacion_y_Carga/restablecer_claves_locales.sql
 
 # Archivos temporales de bloqueo de Office
 ~$*
